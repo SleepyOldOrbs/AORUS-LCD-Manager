@@ -47,3 +47,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyFirmware.ps
 Verified request length, header, padding and ten parser cases. OpenRGB service was running. No GPU access was performed. Candidate live test subject to fresh approval: pause OpenRGB, require one exact NVAPI PCI match, send this single request on GPU port 1 to 7-bit 0x61 at 400 kHz and read four bytes once only after write success. Preserve raw statuses and bytes. Stop after that exchange. No fallback, retry, display change or persistent write.
 
 Legacy query approval received. Preflight reconfirmed one target board and passed the offline frame and parser checks. Only the OpenRGB service process was present. Windows returned access denied (5) when requesting stop/start rights. The service remained running and no legacy I²C transaction was attempted.
+
+### Target board legacy identification result, 7 December 2026
+
+With the OpenRGB service stopped and no matching bus client process present, NVAPI found one GPU with PCI 10DE:2C02 and subsystem 1458:418C. The approved D6 request on port 1 at 0x61 and 400 kHz returned write status 0. The single four-byte read returned status 0 and **D6 12 01 02**. No retry or other panel command was issued.
+
+This is a physical observation on this board. It identifies a responding legacy GvLcd protocol endpoint. The deliberately F1.4-only fixture returned UnrecognizedReply. Applying the [AorusLcd firmware version decoder](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs) to byte 0x12 yields **F1.2**. This identifies the protocol family and reported version; the controller silicon part number is still unknown. OpenRGB service restoration requires the administrator shell. Display control, content uploads and coexistence during LCD traffic remain untested.

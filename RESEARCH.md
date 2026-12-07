@@ -33,3 +33,15 @@ The approved query was attempted once after the user stopped the OpenRGB service
 ### Follow-up evidence
 
 Gigabyte lists F1.2 through F1.5 for this SKU on its [firmware page](https://www.aorus.com/us/graphics-cards/gv-n5080aorusm-ice-16gd/support/firmware). An independent [5080 MASTER ICE case study](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/main/CASE_STUDY.md) documents an F1.4 baseline on matching PCI IDs. Neither source identifies the installed firmware on this board. The prior generic NVAPI error leaves the transport and controller unresolved. Before proposing a legacy query, validate its frame and response parser against a known capture for this family and exercise the harness offline, including failed writes and malformed replies. Any live legacy query requires fresh approval.
+
+### Legacy firmware exchange, offline validation
+
+The matching 5080 MASTER ICE study identifies the request prefix in its [host command map](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/experiments/sendimage-tracing/Current_Diagnosis_20260527.md). Its [F1.4 firmware analysis](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/gif-firmware-analysis/reports/AP_Parser_Command_Catalog_64KB_Readback_Search_20260601.md) identifies the first four response bytes. Both are static evidence. The [published physical readout](https://github.com/Maheidem/gigabyte-gpu-lcd/blob/787a1ba21481882a98955389fd314a8864856771/docs/hardware-notes.md) matches those bytes on a **5090** MASTER ICE, subsystem 4199. No live 5080 firmware exchange with both request and response was found in the reviewed material.
+
+The offline fixture constructs the 256-byte zero-padded D6 request and recognises only the evidenced four-byte signature D6 14 01 02 after successful write and read statuses. Unknown version bytes and changed trailing bytes remain unclassified. Run the regression checks with Windows PowerShell from the repository root:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyFirmware.ps1
+```
+
+Verified request length, header, padding and ten parser cases. OpenRGB service was running. No GPU access was performed. Candidate live test subject to fresh approval: pause OpenRGB, require one exact NVAPI PCI match, send this single request on GPU port 1 to 7-bit 0x61 at 400 kHz and read four bytes once only after write success. Preserve raw statuses and bytes. Stop after that exchange. No fallback, retry, display change or persistent write.

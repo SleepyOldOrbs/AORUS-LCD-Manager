@@ -1,0 +1,54 @@
+# Legacy LCD research on the RTX 5080 MASTER ICE
+
+## What is known on this machine
+
+Windows and NVAPI identified one matching GPU, PCI 10DE:2C02 with subsystem 1458:418C. The approved firmware exchange returned `D6 12 01 02` at 7-bit address 0x61 on NVIDIA port 1 at 400 kHz. Both driver calls succeeded. This establishes the legacy protocol and the panel's reported F1.2. The physical controller part number and current display mode are still unknown. The inventory utility performs passive Windows discovery on every run, so its firmware field remains empty even on a board that matches this report. [Local measurement](../RESEARCH.md)
+
+## Independent check against Gigabyte's F1.2 package
+
+Windows validated the Authenticode signature from GIGA-BYTE TECHNOLOGY CO., LTD. on the 9,156,056-byte download. Its SHA-256 was `7B08371C48FB7B5FDFD3ED17677720E0C5EF3561E1FF4D7002B276E70F5D0F41`. Two 56,404-byte application images at file offsets 19,932 and 76,341 had identical SHA-256 `8F8F295036A025421CF85BB590FC86620088DECAFB647F3488F7537153F4DAD2`. The package and image hashes match the published extraction manifest. Analysis used the signed download as data. The project contains no vendor executable or firmware image. [Vendor download listing](https://www.aorus.com/us/graphics-cards/gv-n5080aorusm-ice-16gd/support/firmware) · [Extraction manifest](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/gif-firmware-analysis/manifests/ap_firmware_delivery_verifier_output.json)
+
+To reproduce the static check, slice either image by the file offsets and sizes above. Decode the image as ARM Thumb, little-endian, with its first byte at address 0x1000. The addresses below use that base. Capstone 5.0.6 was used for the inspection.
+
+| Image address | Observation | Significance |
+| --- | --- | --- |
+| 0x7C0C | The D6 branch writes D6 to response byte 0 and 12 hex to byte 1. | Independent corroboration of the version bytes measured on this board. The wrapper's embedded configuration says FW_Ver 1.1, illustrating why package metadata alone is unreliable. |
+| 0x7CC0 | The DE branch writes DE to byte 0, copies two bytes from state to reply offsets 1 and 2, and prepares a length of four. | The parser can check the opcode, mode and power. This branch assigns no value to reply byte 3. Preserve the byte in the raw record without requiring a particular value. |
+| 0x7F5C | The E5 branch consumes request byte 5 and updates the state byte returned in DE reply byte 1. It also stores to other state locations. | A readback can verify the selected mode. Switching back only establishes that the mode was restored. |
+| 0x8532 | The E7 branch stores to the same state location read for DE reply byte 2. | The identified byte is associated with panel power. The on/off meanings below come from the host implementations. |
+
+These observations corroborate the installed version and command family. They do not establish byte-for-byte identity of the firmware on this card with the download.
+
+## Mode query and interpretation
+
+The offline request is a 256-byte zero-filled frame starting `DE CB 55 AC 38`. Host references request four reply bytes. A candidate live test would use the already identified GPU, address, port and speed once. It would read only after a successful write, retain both driver statuses and all returned bytes, and stop. A rejected or malformed reply leaves the state unknown. The offline module exports no transport. [Mode query implementation](../diagnostics/LegacyMode.psm1) · [Host command map](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/experiments/sendimage-tracing/Current_Diagnosis_20260527.md)
+
+| Reply byte 1 (hex) | Interpretation |
+| --- | --- |
+| 01, 02, 03 | Built-in screens 1, 2 and 3 |
+| 04, 05, 06 | Static image, text and animated GIF |
+| 07 | Chibi |
+| 0A | Carousel |
+
+Reply byte 2 uses 01 for on. The 02/off mapping agrees with the upstream power command and test fixture. Other values remain unknown. Published physical readbacks for image, text and GIF come from a **5090 MASTER ICE**. The eight mode mappings are source-derived. The F1.2 static check identifies the response layout but cannot tell which screen this card is showing. [5090 observations](https://github.com/Maheidem/gigabyte-gpu-lcd/blob/787a1ba21481882a98955389fd314a8864856771/docs/lessons-learned.md) · [rgbctrl mode and power fixtures](https://github.com/ryanries/rgbctrl/blob/fed9c115067459a63f8671af95c5eb76b45af76a/plugins/gigabyte_gpu/lcd.zig) · [AorusLcd host decoder](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs)
+
+**Restoration limit.** DE contains no overlay flags, interval, carousel playlist, custom content, or animation position. A future built-in screen experiment is easiest to verify when the panel starts on and already shows a built-in screen. Record its mode, compare it with what the user sees, select another built-in screen, then select the original and verify both readback and appearance. Those display changes need their own approval. A custom, carousel, off or ambiguous starting state calls for a different restoration plan. The present test proposal includes only the DE exchange.
+
+## Media, telemetry and OpenRGB
+
+| Feature | Evidence and design consequence |
+| --- | --- |
+| Image crop and preview | A 5080 MASTER ICE host trace measured 108,812 bytes for a static payload, including a 12-byte header and 320 × 170 × 2 bytes of RGB565 pixels. The candidate preview canvas has a 32:17 aspect ratio. Preserve the crop across preview and encoding. Preview can count as verified on the PC while physical orientation and colour reproduction still require a card test. [5080 trace](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/analysis/sendimage-trace-report.md) |
+| GIF timing | AorusLcd composites content into an animation container with a frame table and RLE data. Its encoder chooses one delay from the average source timing unless overridden. A faithful panel preview should show this timing conversion for variable-delay GIFs. F1.2 media capacity and reliable upload limits remain unmeasured here. [Animation encoder](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/GifPayload.cs) |
+| Telemetry | AorusLcd sends a one-second keep-alive. rgbctrl suppresses small legacy value changes and refreshes within 30 seconds. Their policies differ enough to require a stationary-value and a changing-value test on F1.2 before choosing a cadence. Sampling the GPU and refreshing the LCD are separate operations. An in-process loop can stop when the app closes. [Feed timing](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/Sensors/SensorFeedTiming.cs) · [rgbctrl legacy behaviour](https://github.com/ryanries/rgbctrl/blob/fed9c115067459a63f8671af95c5eb76b45af76a/docs/devices.md) |
+| F1.2 field limitations | Gigabyte's F1.3 release notes for this SKU describe fixes for missing GIFs/GPU readings and black screens following an upload or shutdown. A successful host transfer alone cannot establish that F1.2 displays the media or recovers after shutdown. This is release-history evidence. No such failure has been observed on this card in this project. [Gigabyte releases](https://www.aorus.com/us/graphics-cards/gv-n5080aorusm-ice-16gd/support/firmware) |
+| OpenRGB | An existing local OpenRGB log recorded the NVIDIA I²C interface for the exact GPU and subsystem IDs. Registering the interface establishes shared access potential. It gives no evidence of simultaneous writes or a compatible locking scheme. The Windows service was running during offline work. No concurrent LCD traffic was tested. |
+
+## Repeat the offline checks
+
+Run these commands from the repository root. Both consume in-memory bytes only.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyFirmware.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyMode.ps1
+```

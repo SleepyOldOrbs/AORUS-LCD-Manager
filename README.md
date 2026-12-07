@@ -19,3 +19,9 @@ Media processing should decode and composite frames, crop to the chosen aspect r
 Keep the panel variant and firmware unknown until supported by evidence for this physical unit. Prefer an existing diagnostic log identifying the panel or a vendor-confirmed mapping for its board revision. If a command-based identification test becomes necessary, document the exact transaction, source and expected response, and obtain explicit user approval before sending it. An ambiguous response ends the test. Require a separate approved initial display-change test after identification. Firmware flashing and speculative bus scans are outside scope.
 
 See [upstream findings and local validation](RESEARCH.md).
+
+On the kickoff machine, Windows PowerShell blocks direct script-file execution under its default policy. After reviewing the script, the verified one-process invocation is:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Detect-AorusLcd.ps1
+```

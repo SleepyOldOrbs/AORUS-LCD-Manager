@@ -45,3 +45,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyFirmware.ps
 ```
 
 Verified request length, header, padding and ten parser cases. OpenRGB service was running. No GPU access was performed. Candidate live test subject to fresh approval: pause OpenRGB, require one exact NVAPI PCI match, send this single request on GPU port 1 to 7-bit 0x61 at 400 kHz and read four bytes once only after write success. Preserve raw statuses and bytes. Stop after that exchange. No fallback, retry, display change or persistent write.
+
+Legacy query approval received. Preflight reconfirmed one target board and passed the offline frame and parser checks. Only the OpenRGB service process was present. Windows returned access denied (5) when requesting stop/start rights. The service remained running and no legacy I²C transaction was attempted.

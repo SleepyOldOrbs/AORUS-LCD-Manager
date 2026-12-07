@@ -8,6 +8,7 @@ if ($frame.Length -ne 256 -or [BitConverter]::ToString($frame, 0, 5) -ne 'D6-CB-
 
 $reference = [byte[]](0xD6, 0x14, 1, 2)
 $cases = @(
+    @{ WriteStatus = 0; ReadStatus = 0; Reply = @(0xD6,0x12,1,2); Expected = 'LegacyF1.2' }
     @{ WriteStatus = 0; ReadStatus = 0; Reply = $reference; Expected = 'LegacyF1.4' }
     @{ WriteStatus = -1; ReadStatus = 0; Reply = $reference; Expected = 'WriteFailed' }
     @{ WriteStatus = 0; Reply = $reference; Expected = 'ReadMissing' }

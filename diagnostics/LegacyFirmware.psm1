@@ -1,4 +1,4 @@
-# Offline comparison against the published legacy F1.4 exchange.
+# Offline comparison against recorded legacy firmware replies.
 # Importing this module never opens a device.
 function New-LegacyFirmwareRequest {
     $frame = [byte[]]::new(256)
@@ -19,7 +19,10 @@ function Read-LegacyFirmwareExchange {
     if ($Reply.Length -ne 4) { return 'UnexpectedLength' }
 
     # A match names the reference signature only. Other versions need evidence.
-    if ([BitConverter]::ToString($Reply) -eq 'D6-14-01-02') { return 'LegacyF1.4' }
-    return 'UnrecognizedReply'
+    switch ([BitConverter]::ToString($Reply)) {
+        'D6-12-01-02' { return 'LegacyF1.2' }
+        'D6-14-01-02' { return 'LegacyF1.4' }
+        default { return 'UnrecognizedReply' }
+    }
 }
 Export-ModuleMember -Function New-LegacyFirmwareRequest, Read-LegacyFirmwareExchange

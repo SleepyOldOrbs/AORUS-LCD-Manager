@@ -52,3 +52,15 @@ Run these commands from the repository root. Both consume in-memory bytes only.
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyFirmware.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-LegacyMode.ps1
 ```
+
+## Two host-side checks
+
+**Can WPF render optimized GIFs frame by frame?** A synthetic 6 × 4 GIF with four frames and delays of 40, 120, 200 and 40 ms was decoded with Windows PresentationCore's GifBitmapDecoder. It returned frame sizes 6 × 4, 1 × 1, 1 × 1 and 6 × 4. The two small frames had offsets (1, 1) and (3, 2), and the third specified disposal method 2. Cropping or scaling each decoded rectangle as though it were a complete picture would visibly corrupt the preview. Compose onto the logical canvas first, respecting transparency, disposal and offsets, then crop and scale the composed image. Keep original GIF timing as input and render a second timing policy when simulating a single-delay panel format. Under the AorusLcd averaging rule this fixture would have a uniform 100 ms delay; the full loop duration would match while the individual holds would change.
+
+**Can Windows obtain telemetry with OpenRGB running?** A single query through the installed NVIDIA driver tool returned one matching adapter at PCI bus 01:00.0. At the time of sampling it reported 37 °C, 1% GPU utilization, 367 MHz graphics clock, 405 MHz memory clock, 1,562 of 16,303 MiB allocated, 1% memory utilization, 0% fan and 18.12 W instantaneous draw. These are one-time observations. Memory activity and allocated memory measure different things. The fan reading is a percentage and cannot establish fan RPM. A future overlay should use explicit units and omit unsupported metrics. This check establishes host-side sampling alongside OpenRGB; the LCD received no telemetry.
+
+Reproduce the read-only host query with the driver's bundled utility:
+
+```powershell
+nvidia-smi --query-gpu=name,pci.bus_id,pci.device_id,pci.sub_device_id,temperature.gpu,utilization.gpu,clocks.gr,clocks.mem,memory.used,memory.total,utilization.memory,fan.speed,power.draw.instant --format=csv
+```

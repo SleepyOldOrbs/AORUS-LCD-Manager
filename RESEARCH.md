@@ -54,3 +54,7 @@ With the OpenRGB service stopped and no matching bus client process present, NVA
 
 This is a physical observation on this board. It identifies a responding legacy GvLcd protocol endpoint. The deliberately F1.4-only fixture returned UnrecognizedReply. Applying the [AorusLcd firmware version decoder](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs) to byte 0x12 yields **F1.2**. This identifies the protocol family and reported version; the controller silicon part number is still unknown. OpenRGB service restoration requires the administrator shell. Display control, content uploads and coexistence during LCD traffic remain untested.
 Verified that the OpenRGB service was running again. Added the recorded F1.2 reply to the offline parser alongside F1.4 and passed all eleven reply cases plus the request-frame check.
+
+## Mode, media and telemetry follow-up
+
+The [F1.2 investigation](docs/Legacy-LCD.md) records the verified signed package hashes, static evidence for mode and power fields, the limits of restoring screen state, upstream media behaviour, and local WPF and GPU telemetry measurements. The Windows inventory and both offline protocol suites remain independently runnable. No LCD traffic was issued during this follow-up.

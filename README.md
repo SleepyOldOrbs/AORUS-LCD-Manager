@@ -2,6 +2,8 @@
 
 A standalone Windows LCD manager for the Gigabyte AORUS RTX 5080 MASTER ICE. Milestone one provides board identification. Display control is under investigation.
 
+The project card answered the legacy firmware query at address `0x61` with `D6 12 01 02`, identifying LCD firmware **F1.2**. This is a measurement from one card. Other boards with the same PCI ID can use a different LCD protocol. The next hardware milestone is reading the current screen and panel power. [F1.2 research and offline tests](docs/Legacy-LCD.md)
+
 ## Run the detector
 
 From the checkout in Windows PowerShell, run ` .\Detect-AorusLcd.ps1 ` and inspect the JSON on stdout. Requires the Windows CIM cmdlets. Exit 0 means inventory succeeded, including machines with no matching board. A query failure produces an error and exit 1. The utility runs once, uses Windows display inventory, and requires neither GCC nor a service.

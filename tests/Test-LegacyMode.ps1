@@ -20,6 +20,12 @@ foreach ($code in 1..10) {
     }
 }
 
+# The inspected DE branch leaves the fourth response byte unspecified.
+$otherTrailer = Read-LegacyModeExchange -WriteStatus 0 -ReadStatus 0 -Reply @(0xDE,4,1,0xA5)
+if ($otherTrailer.Status -ne 'Decoded' -or $otherTrailer.RawReply -ne 'DE-04-01-A5') {
+    throw 'Uninterpreted trailing byte was rejected or lost'
+}
+
 $cases = @(
     @{ WriteStatus=-1; ReadStatus=0; Reply=@(0xDE,1,1,2); Expected='WriteFailed' }
     @{ WriteStatus=0; Reply=@(0xDE,1,1,2); Expected='ReadMissing' }
@@ -42,4 +48,4 @@ foreach ($case in $cases) {
         throw "Failed rejection case $expected"
     }
 }
-"Passed mode request, 16 mode/power combinations and $($cases.Count) rejection cases."
+"Passed mode request, 16 mode/power combinations, trailing-byte preservation and $($cases.Count) rejection cases."

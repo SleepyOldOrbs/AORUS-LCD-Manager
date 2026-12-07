@@ -19,3 +19,9 @@ The [protocol and encoding notes](https://github.com/CodeTorchAI/AorusLcd/blob/3
 ## Local evidence
 
 The project directory and mapped vault were accessible. The alternate UNC vault path did not resolve in this session. A Markdown search found no relevant project notes under the mapped vault. Windows display inventory returned an NVIDIA RTX 5080 with PCI device 2C02 and subsystem 418C1458, an AMD integrated adapter and a Microsoft remote display adapter. Only the NVIDIA board matches the target. Driver version 32.0.16.1088 is Windows display-driver metadata. LCD firmware and controller remain unknown. No upstream binary was run.
+
+## Passive identification follow-up, 7 December 2026
+
+Checked the standard Gigabyte Program Files, ProgramData and per-user AppData directories. All five were absent. A filename check of the top-level Downloads folder and an event-provider name check yielded no relevant leads. No installed panel firmware record was identified. Gigabyte's [support page for GV-N5080AORUSM-ICE-16GD](https://www.gigabyte.com/Graphics-Card/GV-N5080AORUSM-ICE-16GD/support) lists downloadable firmware. Its release listings cannot establish which firmware this physical card currently runs.
+
+Proposed initial hardware test, pending explicit approval: match exactly one physical GPU with the recorded PCI and subsystem IDs, check for competing GPU bus clients and defer if active. On that GPU alone, use the upstream LcdEx firmware query on port 1 at 100 kHz, 7-bit address 0x76. Write a single 256-byte frame beginning 10 01 with the remainder zero, then request four bytes once. Accept only 10 01 major minor with nonzero major as the documented LcdEx signature. Stop on success, failure or ambiguity. No retry or legacy fallback is included. Silence leaves both variant and firmware unresolved. No bus transaction was issued during this investigation.

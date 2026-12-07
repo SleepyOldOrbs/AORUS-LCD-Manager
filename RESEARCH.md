@@ -1,0 +1,21 @@
+# Upstream findings
+
+## rgbctrl
+
+Reviewed [revision fed9c11](https://github.com/ryanries/rgbctrl/tree/fed9c115067459a63f8671af95c5eb76b45af76a). Its README explicitly says no licence has been chosen. Treat it as published technical evidence and implement independently. The native Zig Windows host loads device plugins. The GPU path uses NVIDIA driver I²C; the separate PawnIO motherboard/memory paths are unnecessary for LCD discovery.
+
+The exact board allowlist in [lcd.zig](https://github.com/ryanries/rgbctrl/blob/fed9c115067459a63f8671af95c5eb76b45af76a/plugins/gigabyte_gpu/lcd.zig) covers NVIDIA 10DE:2C02 with Gigabyte subsystem 1458:418C. Upstream describes two panel families sharing that identity. Both use padded 256-byte command frames. The legacy device uses 7-bit address 0x61 at 400 kHz and a magic header. LcdEx uses 0x76 at 100 kHz and a different header. The firmware parsers expect different reply signatures. F1.4 is an upstream legacy example, not a reading from this unit.
+
+The [device notes](https://github.com/ryanries/rgbctrl/blob/fed9c115067459a63f8671af95c5eb76b45af76a/docs/devices.md) describe built-in screens, overlay selection, telemetry pacing and optional colours. They also document write-based detection and possible conflicts with OpenRGB. This implementation supplies evidence for display modes and sensor overlays on the target family. It does not establish a custom-image or animation upload protocol for LcdEx.
+
+## AorusLcd
+
+Reviewed [revision 3818b12](https://github.com/CodeTorchAI/AorusLcd/tree/3818b1223ecee47669b699f0146c5704976e6479). The project uses C#, an Avalonia GUI, a separate core with transport and encoders, and a service for sensor feeds. Its [MIT licence](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/LICENSE) requires preserving its notice in copies or substantial portions. No source was imported. Third-party dependencies would need individual review before redistribution.
+
+The authors report testing on one RTX 5090 MASTER. The [locator](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/Nvapi/NvApiPanelLocator.cs) iterates physical GPUs and probes 0x61 on NVIDIA port 1 by default. Its successful probe is a command/response exchange. Even though 0x418C appears in LcdSupport's SSID list, the locator itself does not establish a 5080 panel variant. The separate Blackwell RGB endpoint at 0x75 is irrelevant to LCD identity. Upstream reports reads there can wedge the bus.
+
+The [protocol and encoding notes](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/docs/PROTOCOL.md) describe 320×170 RGB565 static backgrounds, framed and paced chunk transfers, and a distinct animated payload with compressed frames. Mode-switch timing differs for live GIF and stored static content. These are implementation candidates for a verified legacy profile. Neither the dimensions nor the transfer sequence have been validated for this machine. ProtocolFrames, GifPayload and the encoder tests give offline comparison points. NVML and SensorFeedLoop separate metric acquisition from panel refresh. Recovery and persistent save routines are outside the planned detector.
+
+## Local evidence
+
+The project directory and mapped vault were accessible. The alternate UNC vault path did not resolve in this session. A Markdown search found no relevant project notes under the mapped vault. Windows display inventory returned an NVIDIA RTX 5080 with PCI device 2C02 and subsystem 418C1458, an AMD integrated adapter and a Microsoft remote display adapter. Only the NVIDIA board matches the target. Driver version 32.0.16.1088 is Windows display-driver metadata. LCD firmware and controller remain unknown. No upstream binary was run.

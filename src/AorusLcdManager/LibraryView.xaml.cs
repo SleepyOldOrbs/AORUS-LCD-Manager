@@ -88,7 +88,9 @@ public partial class LibraryView : UserControl
             // unexpected failure here must never escape and end the process.
             if (generation == scanGeneration)
             {
-                ShowPrompt(missingFolder: folder);
+                folderTiles.Clear();
+                EmptyFolderText.Visibility = Visibility.Collapsed;
+                ShowPrompt(missingFolder: folder, title: "Could not read the folder");
                 ShowStatus($"Could not read the folder. {error.Message}");
             }
             return;
@@ -112,8 +114,9 @@ public partial class LibraryView : UserControl
         await LoadThumbnailsAsync(folderTiles.ToArray(), () => generation == scanGeneration);
     }
 
-    // With no folder set, prompts to add one; a remembered folder that is missing or unreadable is named.
-    private void ShowPrompt(string missingFolder)
+    // With no folder set, prompts to add one; a remembered folder that is missing or unreadable is named. The title
+    // defaults to "Folder not found"; an unexpected read failure passes its own.
+    private void ShowPrompt(string missingFolder, string title = "Folder not found")
     {
         FolderLine.Visibility = FolderActions.Visibility = Visibility.Collapsed;
         PromptCard.Visibility = Visibility.Visible;
@@ -121,8 +124,8 @@ public partial class LibraryView : UserControl
         if (missingFolder == null)
         {
             PromptGlyph.Text = "\uE8F4";
-            PromptGlyph.Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xF1, 0xD9));
-            PromptDisc.Fill = new SolidColorBrush(Color.FromRgb(0x1C, 0x35, 0x32));
+            PromptGlyph.Foreground = (Brush)FindResource("AccentStrongBrush");
+            PromptDisc.Fill = (Brush)FindResource("AccentSoftBrush");
             PromptTitle.Text = "Add a folder of your own GIFs";
             PromptText.Text = "Choose one folder, such as where you save the GIFs you make. " +
                 "Its PNG, JPEG, BMP and GIF files show up here.";
@@ -130,9 +133,9 @@ public partial class LibraryView : UserControl
         else
         {
             PromptGlyph.Text = "\uE7BA";
-            PromptGlyph.Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xC2, 0x7B));
-            PromptDisc.Fill = new SolidColorBrush(Color.FromRgb(0x3A, 0x30, 0x22));
-            PromptTitle.Text = "Folder not found";
+            PromptGlyph.Foreground = (Brush)FindResource("WarningBrush");
+            PromptDisc.Fill = (Brush)FindResource("WarningSoftBrush");
+            PromptTitle.Text = title;
             PromptText.Text = LibraryText.NotFound(missingFolder) +
                 "\nReconnect the drive and choose Refresh, or add another folder.";
         }

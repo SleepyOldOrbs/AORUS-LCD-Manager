@@ -189,8 +189,17 @@ public partial class ImagePreview : UserControl
         Uploading = true;
         bool succeeded = false;
         ImageStatus.Text = "Checking the panel…";
+        ShowUploadProgress(true);
         var progress = new Progress<(int Page, int Pages)>(p =>
-            ImageStatus.Text = $"Uploading page {p.Page:N0} of {p.Pages:N0}…");
+        {
+            ImageStatus.Text = $"Uploading page {p.Page:N0} of {p.Pages:N0}…";
+            if (p.Pages > 0)
+            {
+                UploadProgress.Maximum = p.Pages;
+                UploadProgress.Value = Math.Clamp(p.Page, 0, p.Pages);
+                UploadPercent.Text = $"{(int)(100L * UploadProgress.Value / p.Pages)}%";
+            }
+        });
         try
         {
             GifUploadResult result = await Task.Run(() => WindowsPanel.Upload(payload, progress));
@@ -210,9 +219,18 @@ public partial class ImagePreview : UserControl
         finally
         {
             Uploading = false;
+            ShowUploadProgress(false);
             SetWorking(false);
             UploadFinished?.Invoke(this, succeeded);
         }
+    }
+
+    // The progress card shows only while an upload runs; it starts empty until the first page is reported.
+    private void ShowUploadProgress(bool show)
+    {
+        UploadProgress.Value = 0;
+        UploadPercent.Text = "";
+        UploadProgress.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetWorking(bool value)
@@ -239,10 +257,12 @@ public partial class ImagePreview : UserControl
         double zoom = Zoom.Value, x = Horizontal.Value, y = Vertical.Value;
         estimate = null;
         checking = true;
+        CheckStrip.Tag = null;
         CheckText.Text = "Checking upload size…";
         RefreshButtons();
 
         UploadEstimate result;
+        string failure = null;
         try
         {
             result = await Task.Run(async () =>
@@ -253,6 +273,8 @@ public partial class ImagePreview : UserControl
         }
         catch (Exception error)
         {
+            // An unexpected failure of the check itself, not a verdict on the size.
+            failure = error.Message;
             result = new UploadEstimate(false, error.Message, 0, 0, 0, 0, TimeSpan.Zero);
         }
         if (generation != checkGeneration || result == null) return;
@@ -266,7 +288,10 @@ public partial class ImagePreview : UserControl
             CheckText.Text = $"Fits · {result.Bytes:N0} bytes · {frames} · about {seconds} s to upload";
         }
         else
-            CheckText.Text = $"Too large to upload: {result.Reason}";
+            CheckText.Text = failure != null
+                ? $"Could not check upload size: {failure}"
+                : $"Too large to upload: {result.Reason}";
+        CheckStrip.Tag = result.Fits ? "Fits" : "Problem";
         RefreshButtons();
     }
 

@@ -9,8 +9,8 @@ namespace AorusLcdManager;
 
 public partial class MainWindow : Window
 {
-    private static readonly Brush Detected = Frozen(0x89, 0xDF, 0xC7);
-    private static readonly Brush NotDetected = Frozen(0xF2, 0xC2, 0x7B);
+    private Brush Detected => (Brush)FindResource("AccentBrush");
+    private Brush NotDetected => (Brush)FindResource("WarningBrush");
 
     private readonly WindowsPanel panel = new();
     private bool busy;
@@ -36,13 +36,6 @@ public partial class MainWindow : Window
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
 
     private async void DetectBoard(object sender, RoutedEventArgs e)
     {

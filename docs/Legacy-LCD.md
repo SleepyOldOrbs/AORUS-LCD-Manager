@@ -111,3 +111,17 @@ The bundled device database maps 10DE_1458_418C_2C02 to the exact MASTER ICE mod
 * **Changing the screen.** The selection handler calls SetMode as soon as the selection changes. Depending on the selection, it can also set overlays, templates or the carousel configuration. Apply calls Save on the normal non-text path. A UI selection and a persistent save are distinct operations.
 * **Restoring 0B.** SetMode's arithmetic would encode index 10 as 0B if called with that argument. That calculation supplies no evidence that the legacy selector offers index 10, that the panel treats it as a supported user selection, or that it reconstructs the observed sequence. Retain the raw value and power flag on discovery and defer screen changes from this baseline.
 * **Artwork.** The installer contains “HI AORUS” text and distinct animation and pet preview assets. The legacy UI chooses local assets for its preview. A matching text string or similar mascot cannot establish how the panel entered 0B. The documented Carousel path reads its playlist separately through GetLoop, and its normal readback code is 0A.
+
+## F1.2 startup and saved mode
+
+Traced the signed F1.2 image identified above, using the same ARM Thumb load address of 0x1000. The startup code at 0xC53C reads a configuration record into RAM at 0x20002608. It checks the first word and a field at offset 0xF8 before using the record. The loader at 0x3770 copies the record's first byte into the active mode field at 0x2000001F, the same field the DE reply reads. A record whose first byte is 0B can therefore restore the numeric mode at startup. The installed record on this card was never read, so the source of the measured 0B remains open.
+
+| Path | Verified effect |
+| --- | --- |
+| Startup fallback, 0xB52C | Initializes the record's first word to 02. It puts 0B at offset 0x24, which the loader copies to a separate runtime field at 0x20000033. The fallback's active mode is 02. |
+| Mode selection, 0x7F5C | The E5 handler accepts 0B as the selection byte and stores it in the active mode field. It also resets runtime fields. In the traced branch it sets bytes 0x20000038–0x2000003D to 01 00 00 00 00 00. |
+| Save, 0x7BFE and 0xB680 | AA sets a pending flag. The main loop checks and clears that flag at 0xC694 and calls the serializer. The serializer copies the active mode and other settings into the record before calling a flash routine. |
+
+Verified those state changes with Unicorn 2.1.4, running isolated Thumb instruction ranges with only the firmware image and synthetic SRAM mapped. The fallback was stopped at 0xB65E before its branch to the flash routine. The loader's mode assignment at 0x3772–0x377A preserved both synthetic inputs, 02 and 0B. The E5 branch from 0x7F5C to 0x7FB4 stored each input and reset the six bytes above. The save serializer from 0xB680 to 0xB904 copied each mode back into the first record word. Emulation stopped before the save branch to the flash routine. The display renderer and onboard assets were outside those emulated ranges.
+
+This establishes a route back to the numeric mode in the firmware's state. A later DE reply of 0B would verify that field alone. Reproducing the skateboard, text and logo loop still requires evidence about the renderer and associated state. The current test baseline should remain available until that restoration is verified. Firmware flashing, a factory reset and saving settings all fall outside this investigation.

@@ -16,6 +16,9 @@ public partial class ImagePreview : UserControl
     private bool finished;
     private bool working;
     private string sourceName;
+    private int checkGeneration;
+    private bool checking;
+    private UploadEstimate estimate;
 
     // Raised on the UI thread after an upload attempt; the argument is true when the panel confirmed it.
     public event EventHandler<bool> UploadFinished;
@@ -84,6 +87,7 @@ public partial class ImagePreview : UserControl
             PlaybackButton.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
             PlaybackButton.Content = "Pause";
             ImageStatus.Text = playing ? "Preview uses the GIF’s frame delays" : "Preview on this PC";
+            StartUploadCheck(0);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or NotSupportedException or ArgumentException
@@ -205,10 +209,56 @@ public partial class ImagePreview : UserControl
     private void SetWorking(bool value)
     {
         working = value;
-        OpenButton.IsEnabled = !value;
-        ExportButton.IsEnabled = UploadButton.IsEnabled = CropControls.IsEnabled = !value && media != null;
         PlaybackButton.IsEnabled = !value;
+        RefreshButtons();
         ScheduleFrame();
+    }
+
+    private void RefreshButtons()
+    {
+        OpenButton.IsEnabled = !working;
+        ExportButton.IsEnabled = CropControls.IsEnabled = !working && media != null;
+        UploadButton.IsEnabled = !working && media != null && !checking && estimate?.Fits == true;
+    }
+
+    // Estimates the upload for the current crop. Only the newest check may publish its result, so a slow
+    // earlier check can never enable or disable Upload for a crop that is no longer showing.
+    private async void StartUploadCheck(int delayMs)
+    {
+        int generation = ++checkGeneration;
+        var current = media;
+        double zoom = Zoom.Value, x = Horizontal.Value, y = Vertical.Value;
+        estimate = null;
+        checking = true;
+        CheckText.Text = "Checking upload size…";
+        RefreshButtons();
+
+        UploadEstimate result;
+        try
+        {
+            result = await Task.Run(async () =>
+            {
+                if (delayMs > 0) await Task.Delay(delayMs);
+                return generation != Volatile.Read(ref checkGeneration) ? null : UploadCheck.Evaluate(current, zoom, x, y);
+            });
+        }
+        catch (Exception error)
+        {
+            result = new UploadEstimate(false, error.Message, 0, 0, 0, 0, TimeSpan.Zero);
+        }
+        if (generation != checkGeneration || result == null) return;
+
+        estimate = result;
+        checking = false;
+        if (result.Fits)
+        {
+            string frames = result.VisibleFrames == 1 ? "still image" : $"{result.VisibleFrames} frames at {result.DelayMs} ms";
+            int seconds = Math.Max(1, (int)Math.Round(result.Duration.TotalSeconds));
+            CheckText.Text = $"Fits · {result.Bytes:N0} bytes · {frames} · about {seconds} s to upload";
+        }
+        else
+            CheckText.Text = $"Too large to upload: {result.Reason}";
+        RefreshButtons();
     }
 
     private void ScheduleFrame()
@@ -256,7 +306,11 @@ public partial class ImagePreview : UserControl
         ScheduleFrame();
     }
 
-    private void CropChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => RenderCurrentFrame();
+    private void CropChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        RenderCurrentFrame();
+        if (media != null) StartUploadCheck(400);
+    }
 
     private void RenderCurrentFrame()
     {

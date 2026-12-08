@@ -155,3 +155,7 @@ The owner approved the test and paused OpenRGB through the Windows service helpe
 | Select mode 0B, then read | 08:42:03.087160 / 08:42:03.118163 | DE 0B 01 00 |
 
 All five writes and three reads returned NVAPI status 0. The owner confirmed a visible screen change after selecting mode 02 and confirmed that all three original scenes returned after restoring mode 0B. Readback confirmed the panel remained on and returned to numeric mode 0B. This validates a mode-only restoration of the loop on this F1.2 card with its existing artwork and settings. The test used only DE queries and E5 selections. The OpenRGB service and its original minimized desktop client were restored and verified.
+
+### Desktop app confirmation, 8 December 2026
+
+The owner selected Built-in screen 2 in the WPF app and saw frame rate, TGP, GPU temperature and GPU clock on the physical panel. The app displayed Legacy LCD firmware F1.2, Built-in screen 2 and confirmation by mode readback. This establishes the screen layout and successful selection from the desktop app. The current app sends mode selections and status queries only. The source, freshness and accuracy of the displayed metric values were outside this check.

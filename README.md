@@ -16,7 +16,7 @@ The app checks for the exact PCI identity at startup through NVIDIA's adapter in
 
 Close the OpenRGB desktop app and stop its Windows service, if installed, before reading or applying a screen. This version checks for competing clients and leaves service control to Windows. Restart OpenRGB after panel operations. The app runs without GCC or a background service. The first build covers screen selection only. Media crop and preview, image and GIF transfer, and LCD telemetry are future milestones.
 
-The app's workflow can be tested offline with `dotnet run --project tests/ModeControl`. The physical round trip above used the diagnostic harness. The desktop app's hardware path still needs a live test.
+The app's workflow can be tested offline with `dotnet run --project tests/ModeControl`. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
 
 ## Run the detector
 

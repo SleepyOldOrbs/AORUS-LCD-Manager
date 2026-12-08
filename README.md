@@ -1,8 +1,22 @@
 # AORUS LCD Manager
 
-A standalone Windows LCD manager for the Gigabyte AORUS RTX 5080 MASTER ICE. Milestone one provides board identification. Display control is under investigation.
+A standalone Windows LCD manager for the Gigabyte AORUS RTX 5080 MASTER ICE. The first desktop build offers built-in screen 2 and the original animation loop on the verified legacy F1.2 profile.
 
-The project card answered the legacy firmware query at address `0x61` with `D6 12 01 02`, identifying LCD firmware **F1.2**. This is a measurement from one card. Other boards with the same PCI ID can use a different LCD protocol. The next hardware milestone is reading the current screen and panel power. [F1.2 research and offline tests](docs/Legacy-LCD.md)
+The project card answered the legacy firmware query at address `0x61` with `D6 12 01 02`, identifying LCD firmware **F1.2**. On that card, selecting mode `0x02` changed the visible screen. Selecting `0x0B` brought back the skateboard animation, “Hi Aorus,” and the logo. Other boards with the same PCI ID can use a different LCD protocol. [F1.2 research and hardware verification](docs/Legacy-LCD.md)
+
+## Run the Windows app
+
+Requires Windows x64, an NVIDIA driver and the .NET 10 Desktop Runtime. From the checkout with the .NET 10 SDK installed:
+
+```powershell
+dotnet run --project src/AorusLcdManager -c Release
+```
+
+The app checks for the exact PCI identity at startup through NVIDIA's adapter inventory. Choose **Read panel** to identify the firmware and screen. To change the screen, select one of the two entries and choose **Apply screen**. Apply rechecks the F1.2 signature and starting state. It sends a selection only when the target differs from the current screen, then reads the new mode back. An off panel, unexpected reply or unverified starting mode stops selection.
+
+Close the OpenRGB desktop app and stop its Windows service, if installed, before reading or applying a screen. This version checks for competing clients and leaves service control to Windows. Restart OpenRGB after panel operations. The app runs without GCC or a background service. The first build covers screen selection only. Media crop and preview, image and GIF transfer, and LCD telemetry are future milestones.
+
+The app's workflow can be tested offline with `dotnet run --project tests/ModeControl`. The physical round trip above used the diagnostic harness. The desktop app's hardware path still needs a live test.
 
 ## Run the detector
 
@@ -10,9 +24,9 @@ From the checkout in Windows PowerShell, run ` .\Detect-AorusLcd.ps1 ` and inspe
 
 ## Implementation decisions
 
-Use built-in PowerShell for the initial field diagnostic so anyone on Windows 11 can inspect and run it without a build. Use C#/.NET 10 with WPF for the planned Windows-only app. AorusLcd demonstrates a managed NVIDIA transport; WPF offers local bitmap decoding, cropping, scaling and preview. Zig's small native runtime is attractive for a persistent lighting host, but that plugin infrastructure adds little to a one-window LCD tool. Compare self-contained build size and idle resource use when the GUI exists.
+Use built-in PowerShell for the field diagnostic so anyone on Windows 11 can inspect and run it without a build. The desktop app uses C#/.NET 10 with WPF and the NVIDIA driver already on the machine. WPF also provides bitmap decoding, cropping, scaling and preview for the planned media flow.
 
-Keep board discovery independent from panel identification. A future controller profile must bind evidence of board identity, panel variant and firmware to individually verified capabilities. The UI should expose only capabilities available for that profile. Keep transport behind a single serialized owner, and test command generation against recorded fixtures offline. Never infer upload support from built-in mode support.
+Board discovery and panel identification are independent. The F1.2 controller profile verifies the documented board identity, firmware bytes and starting state before applying either verified mode. A mutex serializes panel operations across desktop instances in the same Windows session. Upload support requires its own evidence.
 
 Media processing should decode and composite frames, crop to the chosen aspect ratio, resize to profile dimensions and preview timing in memory. The uploader consumes those same frames using profile-specific encoding. Built-in animations use the panel's mode selection. Telemetry should sample the selected GPU through NVIDIA's monitoring interface and feed the panel only while enabled in the running app. Closing the app ends polling. Keep RGB and motherboard SMBus out of scope. OpenRGB coexistence with future LCD transfers needs testing because both applications can access the GPU bus and an application-local lock cannot coordinate them.
 

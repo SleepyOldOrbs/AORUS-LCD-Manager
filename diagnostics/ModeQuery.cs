@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace AorusLcd.Diagnostics
 {
-    // Only the fixed legacy DE request is exposed. Loading this type performs no I/O.
+    // NVAPI access for the verified legacy RTX 5080 MASTER ICE endpoint.
     public static class ModeQuery
     {
         [DllImport("nvapi64.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -59,7 +59,6 @@ namespace AorusLcd.Diagnostics
                 if (match != IntPtr.Zero) throw new InvalidOperationException("Multiple matching GPUs.");
                 match = gpu;
             }
-            if (match == IntPtr.Zero) throw new InvalidOperationException("Target GPU absent.");
             return match;
         }
 
@@ -79,19 +78,64 @@ namespace AorusLcd.Diagnostics
                 if (frame[i] != (i < prefix.Length ? prefix[i] : 0))
                     throw new ArgumentException("Only the fixed mode query is permitted.");
 
+            return Exchange(frame, true);
+        }
+
+        internal static bool BoardPresent()
+        {
+            return WithBoard(gpu => gpu != IntPtr.Zero);
+        }
+
+        internal static Result ReadFirmware()
+        {
+            var frame = new byte[256];
+            new byte[] { 0xD6, 0xCB, 0x55, 0xAC, 0x38 }.CopyTo(frame, 0);
+            return Exchange(frame, true);
+        }
+
+        internal static int SelectScreen(byte mode)
+        {
+            if (mode != 0x02 && mode != 0x0B)
+                throw new ArgumentException("Only the two verified modes can be selected.");
+            var frame = new byte[256];
+            new byte[] { 0xE5, 0xCB, 0x55, 0xAC, 0x38, mode }.CopyTo(frame, 0);
+            return Exchange(frame, false).WriteStatus;
+        }
+
+        private static T WithBoard<T>(Func<IntPtr, T> operation)
+        {
+            if (IntPtr.Size != 8) throw new PlatformNotSupportedException("64-bit NVIDIA driver required.");
             var init = Bind<Status>(0x0150E828);
             var unload = Bind<Status>(0xD22BDD7E);
             var enumerate = Bind<Enumerate>(0xE5AC921F);
             var pci = Bind<GetPci>(0x2DDFB66E);
-            var write = Bind<Transfer>(0x283AC65A);
-            var read = Bind<Transfer>(0x4D7B0709);
             Check(init());
-            IntPtr handles = IntPtr.Zero, data = IntPtr.Zero;
+            IntPtr handles = IntPtr.Zero;
             try
             {
                 handles = Marshal.AllocHGlobal(64 * IntPtr.Size);
-                IntPtr gpu = FindBoard(handles, enumerate, pci);
-                data = Marshal.AllocHGlobal(frame.Length);
+                return operation(FindBoard(handles, enumerate, pci));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(handles);
+                unload();
+            }
+        }
+
+        private static Result Exchange(byte[] frame, bool readReply)
+        {
+            return WithBoard(gpu => TransferFrame(gpu, frame, readReply));
+        }
+
+        private static Result TransferFrame(IntPtr gpu, byte[] frame, bool readReply)
+        {
+            if (gpu == IntPtr.Zero) throw new InvalidOperationException("Target GPU absent.");
+            var write = Bind<Transfer>(0x283AC65A);
+            var read = readReply ? Bind<Transfer>(0x4D7B0709) : null;
+            IntPtr data = Marshal.AllocHGlobal(frame.Length);
+            try
+            {
                 Marshal.Copy(frame, 0, data, frame.Length);
                 var request = new Info { Version = 0x30040, Address = 0xC2, Data = data,
                     Length = 256, DeprecatedSpeed = 65535, Speed = 6, Port = 1, UsePort = 1 };
@@ -100,7 +144,7 @@ namespace AorusLcd.Diagnostics
                 ulong extra = 0;
                 var result = new Result();
                 result.WriteStatus = write(gpu, ref request, ref extra);
-                if (result.WriteStatus != 0) return result;
+                if (result.WriteStatus != 0 || read == null) return result;
                 Marshal.WriteInt32(data, 0);
                 extra = 0;
                 result.ReadStatus = read(gpu, ref response, ref extra);
@@ -114,8 +158,6 @@ namespace AorusLcd.Diagnostics
             finally
             {
                 Marshal.FreeHGlobal(data);
-                Marshal.FreeHGlobal(handles);
-                unload();
             }
         }
     }

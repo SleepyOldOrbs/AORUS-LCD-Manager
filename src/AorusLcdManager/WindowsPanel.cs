@@ -1,0 +1,124 @@
+using AorusLcd.Diagnostics;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace AorusLcdManager;
+
+internal sealed class WindowsPanel : IPanelTransport
+{
+    internal static bool BoardPresent() => ModeQuery.BoardPresent();
+
+    internal Screen Access(Screen? screen)
+    {
+        using var bus = new Mutex(false, @"Local\AorusLcdManager.ModeControl");
+        bool held;
+        try { held = bus.WaitOne(0); }
+        catch (AbandonedMutexException)
+        {
+            bus.ReleaseMutex();
+            throw new InvalidOperationException("A previous LCD operation ended unexpectedly. Check the screen before trying again.");
+        }
+
+        if (!held)
+            throw new InvalidOperationException("Another AORUS LCD Manager operation is in progress.");
+
+        try
+        {
+            var controller = new ModeControl(this);
+            return screen.HasValue ? controller.Apply(screen.Value) : controller.Read();
+        }
+        finally { bus.ReleaseMutex(); }
+    }
+
+    public byte[] ReadFirmware()
+    {
+        EnsureBusAvailable();
+        return RequireReply(ModeQuery.ReadFirmware());
+    }
+
+    public byte[] ReadMode()
+    {
+        EnsureBusAvailable();
+        byte[] frame = new byte[256];
+        new byte[] { 0xDE, 0xCB, 0x55, 0xAC, 0x38 }.CopyTo(frame, 0);
+        return RequireReply(ModeQuery.ReadOnce(frame));
+    }
+
+    public void Select(Screen screen)
+    {
+        EnsureBusAvailable();
+        int status = ModeQuery.SelectScreen((byte)screen);
+        if (status != 0)
+            throw new InvalidOperationException($"Selection returned NVIDIA status {status}. Check the panel before trying again.");
+    }
+
+    private static byte[] RequireReply(ModeQuery.Result result)
+    {
+        if (result.WriteStatus != 0)
+            throw new InvalidOperationException($"LCD query write returned NVIDIA status {result.WriteStatus}.");
+        if (result.ReadStatus != 0)
+            throw new InvalidOperationException($"LCD query read returned NVIDIA status {result.ReadStatus}.");
+        return result.Reply;
+    }
+
+    private static void EnsureBusAvailable()
+    {
+        if (HasProcess("OpenRGB") || IsOpenRgbServiceActive())
+            throw new InvalidOperationException("Close the OpenRGB desktop app and stop its Windows service before accessing the panel.");
+        if (HasProcess("GCC") || HasProcess("AorusLcd") || HasProcess("AorusLcdService") ||
+            HasProcess("RGBFusion") || HasProcess("rgbctrl"))
+            throw new InvalidOperationException("Close other GPU lighting and LCD tools before accessing the panel.");
+    }
+
+    private static bool HasProcess(string name)
+    {
+        Process[] processes = Process.GetProcessesByName(name);
+        foreach (Process process in processes)
+            process.Dispose();
+        return processes.Length != 0;
+    }
+
+    private static bool IsOpenRgbServiceActive()
+    {
+        const int connect = 1, queryStatus = 4, serviceNotInstalled = 1060, stopped = 1;
+        nint manager = OpenSCManager(null, null, connect);
+        if (manager == 0)
+            throw new InvalidOperationException("Could not check Windows service status.");
+        try
+        {
+            nint service = OpenService(manager, "OpenRGB", queryStatus);
+            if (service == 0)
+            {
+                if (Marshal.GetLastWin32Error() == serviceNotInstalled)
+                    return false;
+                throw new InvalidOperationException("Could not check the OpenRGB service.");
+            }
+            try
+            {
+                if (!QueryServiceStatus(service, out ServiceStatus status))
+                    throw new InvalidOperationException("Could not read the OpenRGB service state.");
+                return status.State != stopped;
+            }
+            finally { CloseServiceHandle(service); }
+        }
+        finally { CloseServiceHandle(manager); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatus
+    {
+        public uint Type, State, Controls, Win32ExitCode, ServiceExitCode, CheckPoint, WaitHint;
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint OpenSCManager(string machine, string database, int access);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint OpenService(nint manager, string name, int access);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool QueryServiceStatus(nint service, out ServiceStatus status);
+
+    [DllImport("advapi32.dll")]
+    private static extern bool CloseServiceHandle(nint handle);
+}

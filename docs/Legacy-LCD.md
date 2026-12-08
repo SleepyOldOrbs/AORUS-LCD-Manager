@@ -4,7 +4,7 @@
 
 Windows and NVAPI identified one matching GPU, PCI 10DE:2C02 with subsystem 1458:418C. The approved firmware exchange returned `D6 12 01 02` at 7-bit address 0x61 on NVIDIA port 1 at 400 kHz. Both driver calls succeeded. This establishes the legacy protocol and the panel's reported F1.2. The physical controller part number and current display mode are still unknown. The inventory utility performs passive Windows discovery on every run, so its firmware field remains empty even on a board that matches this report. [Local measurement](../RESEARCH.md)
 
-On 8 December 2026 this card returned `DE 0B 01 00` to the single approved mode query. The power byte indicates on. The observed screen code 0B has no verified mapping in the table below. Keep the raw reply for comparison with the visible screen. Restoration from this state remains unverified.
+On 8 December 2026 this card returned `DE 0B 01 00` to the single approved mode query. The power byte indicates on. The observed screen code 0B has no verified mapping in the table below. After the query, the owner saw a character spinning a skateboard and rocking to floating music icons, followed by “Hi Aorus” text and a static logo. The sequence appeared to return to the character. This provides a visual baseline for this card. A single readback does not establish whether all three scenes share code 0B or whether the panel cycles between modes. Restoration from this state remains unverified.
 
 ## Independent check against Gigabyte's F1.2 package
 

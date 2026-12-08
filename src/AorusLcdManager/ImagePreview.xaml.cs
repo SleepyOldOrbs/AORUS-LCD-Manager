@@ -202,9 +202,12 @@ public partial class ImagePreview : UserControl
         });
         try
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             GifUploadResult result = await Task.Run(() => WindowsPanel.Upload(payload, progress));
+            clock.Stop();
             succeeded = true;
-            ImageStatus.Text = $"Uploaded {result.Pages:N0} pages · playing from GIF bank {result.Bank}";
+            ImageStatus.Text = $"Uploaded {result.Pages:N0} pages ({payload.Data.Length:N0} bytes) in " +
+                $"{clock.Elapsed.TotalSeconds:N1} s · playing from GIF bank {result.Bank}";
         }
         catch (GifUploadException error) when (error.PanelMayExpectData)
         {

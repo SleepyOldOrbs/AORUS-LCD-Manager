@@ -529,6 +529,16 @@ The owner then observed **1 → 2 → 3 → 4 cycling, each number for about 0.5
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.
 
+### Upload-time estimate
+
+The app's upload check estimates how long an upload will take:
+
+`FixedWaitMilliseconds 3500 + GifUpload.EraseWait(bytes) + pages × PageMilliseconds`
+
+The fixed part is the 2 s, 0.5 s and 0.5 s waits around the transfer plus 0.5 s for the queries and selection. `GifUpload.EraseWait` is the vendor erase time in step 4 above. `PageMilliseconds` is currently a placeholder of 40 ms per page, pending measurement, so the estimate is approximate. The app also reports the actual elapsed time and byte count in the status line after each upload.
+
+Measured page time: pending the first on-card upload from the Library.
+
 ## OpenRGB coordination on Windows
 
 OpenRGB revision 86938c5 registers the MASTER ICE GPU's RGB detector at address 0x75 on its Blackwell path and has a legacy registration at 0x71. Both use the same exact PCI identity. The Windows NVIDIA I²C path sets port 1, which is also the port used for the legacy LCD at 0x61. The upstream NVAPI implementation calls the driver directly. The named global SMBus mutex in OpenRGB is in the PawnIO implementation. The inspected NVAPI implementation and SDK packet definitions expose no cooperating lock for the LCD's multi-frame transactions. [Blackwell detector](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/Controllers/GigabyteRGBFusion2BlackwellGPUController/GigabyteRGBFusion2BlackwellGPUControllerDetect.cpp) · [NVAPI implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_nvapi.cpp) · [PawnIO implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_pawnio.cpp) · [SDK packet definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/NetworkProtocol.h)

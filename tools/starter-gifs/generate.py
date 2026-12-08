@@ -1,7 +1,10 @@
 """Generate the bundled starter animations (original, procedural, MIT with the project).
 
 Usage: python generate.py [--check] <out-dir>
-Output is deterministic: the same bytes every run. --check compares instead of writing.
+Output is deterministic: the same bytes every run for the same Pillow (generated with Pillow 13.0.0;
+other versions may quantise/encode differently, which makes --check report differences).
+--check compares instead of writing. Both modes verify every animation loops: frame n (one past
+the last) must equal frame 0 pixel for pixel.
 """
 import io
 import math
@@ -35,13 +38,13 @@ def band(v, levels):
     return min(levels - 1, int(v * levels))
 
 
-def plasma():
+def plasma(extra: int = 0):
     frames, n = [], 32
     stops = [(20, 10, 70), (120, 20, 160), (230, 60, 130), (250, 170, 60), (60, 170, 200)]
     levels = 12
     palette = [ramp(stops, i / levels) for i in range(levels)]
     step = 5
-    for f in range(n):
+    for f in range(n + extra):
         ph = 2 * math.pi * f / n
         img = Image.new("RGB", (W, H))
         px = img.load()
@@ -58,10 +61,10 @@ def plasma():
     return frames, 60
 
 
-def aurora():
+def aurora(extra: int = 0):
     frames, n = [], 40
     bg = (4, 8, 24)
-    for f in range(n):
+    for f in range(n + extra):
         ph = 2 * math.pi * f / n
         img = Image.new("RGB", (W, H), bg)
         d = ImageDraw.Draw(img)
@@ -80,12 +83,12 @@ def aurora():
     return frames, 70
 
 
-def starfield():
+def starfield(extra: int = 0):
     n = 48
     rng = random.Random(SEED)
     stars = [(rng.uniform(-1, 1), rng.uniform(-1, 1), rng.randrange(n)) for _ in range(90)]
     frames = []
-    for f in range(n):
+    for f in range(n + extra):
         img = Image.new("RGB", (W, H), (3, 4, 14))
         d = ImageDraw.Draw(img)
         for sx, sy, off in stars:
@@ -102,11 +105,11 @@ def starfield():
     return frames, 50
 
 
-def synthwave_grid():
+def synthwave_grid(extra: int = 0):
     n = 24
     frames = []
     horizon = 78
-    for f in range(n):
+    for f in range(n + extra):
         img = Image.new("RGB", (W, H), (14, 4, 40))
         d = ImageDraw.Draw(img)
         for i in range(8):  # flat sky bands
@@ -124,12 +127,12 @@ def synthwave_grid():
     return frames, 60
 
 
-def rain():
+def rain(extra: int = 0):
     n = 24
     rng = random.Random(SEED)
     drops = [(rng.randrange(W), rng.randrange(H), rng.choice([2, 3, 3, 4])) for _ in range(70)]
     frames = []
-    for f in range(n):
+    for f in range(n + extra):
         img = Image.new("RGB", (W, H), (12, 20, 38))
         d = ImageDraw.Draw(img)
         d.rectangle([0, 150, W, H], fill=(18, 32, 58))
@@ -141,14 +144,14 @@ def rain():
     return frames, 50
 
 
-def embers():
+def embers(extra: int = 0):
     n = 48
     rng = random.Random(SEED)
     sparks = [(rng.randrange(W), rng.randrange(H), rng.choice([1, 2, 2, 3]), rng.uniform(0, 6.28), rng.choice([4, 6, 8]))
               for _ in range(60)]
     frames = []
     glow = [lerp((20, 4, 2), (80, 14, 4), i / 5) for i in range(6)]
-    for f in range(n):
+    for f in range(n + extra):
         img = Image.new("RGB", (W, H), (10, 3, 2))
         d = ImageDraw.Draw(img)
         for i in range(6):
@@ -163,18 +166,18 @@ def embers():
     return frames, 60
 
 
-def stickman():
+def stickman(extra: int = 0):
     n = 16
     frames = []
     bg, ink, ground = (24, 28, 52), (240, 240, 250), (60, 70, 110)
-    for f in range(n):
+    for f in range(n + extra):
         t = 2 * math.pi * f / n
         img = Image.new("RGB", (W, H), bg)
         d = ImageDraw.Draw(img)
         d.rectangle([0, 138, W, H], fill=ground)
         # figure walks in place; scenery marks slide left for the sense of travel
         for k in range(8):
-            mx = (k * 48 - f * 48 / n) % (W + 48) - 24
+            mx = (k * 48 - f * 48 / n) % (8 * 48) - 24
             d.rectangle([mx, 146, mx + 14, 148], fill=(90, 100, 150))
         cx, hip_y = 160, 98
         bob = abs(math.sin(t)) * -3
@@ -215,6 +218,12 @@ def encode(frames, delay):
     return buf.getvalue()
 
 
+def verify_loop(name, fn):
+    """Frame n (one past the end) must equal frame 0, so the last frame flows into the first."""
+    frames, _ = fn(extra=1)
+    return frames[-1].convert("RGB").tobytes() == frames[0].convert("RGB").tobytes()
+
+
 def main(argv):
     check = "--check" in argv
     args = [a for a in argv if a != "--check"]
@@ -224,6 +233,9 @@ def main(argv):
     out = Path(args[0])
     bad = 0
     for name, fn in ANIMATIONS.items():
+        if not verify_loop(name, fn):
+            print("not seamless:", name)
+            bad = 1
         frames, delay = fn()
         data = encode(frames, delay)
         target = out / (name + ".gif")

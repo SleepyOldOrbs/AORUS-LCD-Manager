@@ -11,5 +11,8 @@
     <Compile Include="../../src/AorusLcdManager/PreviewMedia.cs" Link="PreviewMedia.cs" />
     <Compile Include="../../src/AorusLcdManager/LcdMediaEncoder.cs" Link="LcdMediaEncoder.cs" />
     <Compile Include="../../src/AorusLcdManager/GifUpload.cs" Link="GifUpload.cs" />
+    <Compile Include="../../src/AorusLcdManager/LcdFeed.cs" Link="LcdFeed.cs" />
+    <Compile Include="../../src/AorusLcdManager/NvidiaMonitor.cs" Link="NvidiaMonitor.cs" />
+    <Compile Include="../../diagnostics/ModeQuery.cs" Link="ModeQuery.cs" />
   </ItemGroup>
 </Project>

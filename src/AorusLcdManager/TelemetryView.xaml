@@ -43,8 +43,30 @@
                     <TextBlock x:Name="Power" Text="—" Style="{StaticResource Value}" />
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource MetricCard}">
+                <StackPanel>
+                    <TextBlock Text="Memory clock" Foreground="#B4C1CF" />
+                    <TextBlock x:Name="MemoryClock" Text="—" Style="{StaticResource Value}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource MetricCard}">
+                <StackPanel>
+                    <TextBlock Text="Memory load" Foreground="#B4C1CF" />
+                    <TextBlock x:Name="MemoryLoad" Text="—" Style="{StaticResource Value}" />
+                </StackPanel>
+            </Border>
         </UniformGrid>
         <TextBlock x:Name="Status" Text="Waiting for NVIDIA metrics…" Foreground="#B4C1CF"
                    Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+        <Border Background="#1D242D" BorderBrush="#303A46" BorderThickness="1" CornerRadius="10"
+                Padding="19,13" Margin="0,16,0,0">
+            <StackPanel>
+                <CheckBox x:Name="FeedSwitch" Content="Show these readings on the LCD" FontSize="15"
+                          Foreground="#EDF2F6" Checked="FeedToggled" Unchecked="FeedToggled" />
+                <TextBlock x:Name="FeedStatus" Foreground="#B4C1CF" Margin="0,6,0,0" FontSize="13"
+                           AutomationProperties.LiveSetting="Polite"
+                           Text="Sends temperature, clocks, loads and power once a second while the app is open. The fan and FPS widgets are turned off because the driver does not report them. Starting the feed saves the panel's LCD settings. Close OpenRGB and stop its service first." />
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

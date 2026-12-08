@@ -111,11 +111,13 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (busy || ImageTab.Uploading)
+        if (busy || ImageTab.Uploading || TelemetryTab.FeedPreparing)
         {
             StatusText.Text = "Wait for the current LCD operation to finish.";
             e.Cancel = true;
         }
+        else
+            TelemetryTab.StopFeed();
 
         base.OnClosing(e);
     }

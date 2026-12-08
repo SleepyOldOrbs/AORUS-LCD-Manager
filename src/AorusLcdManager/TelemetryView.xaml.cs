@@ -71,12 +71,85 @@ public partial class TelemetryView : UserControl
         Clock.Text = sample.ClockMegahertz is uint clock ? $"{clock:N0} MHz" : "—";
         Load.Text = sample.LoadPercent is uint load ? $"{load}%" : "—";
         Power.Text = sample.PowerWatts is double watts ? $"{watts:N1} W" : "—";
-        Status.Text = "NVIDIA driver readings · Preview on this PC";
+        MemoryClock.Text = sample.MemoryClockMegahertz is uint memory ? $"{memory:N0} MHz" : "—";
+        MemoryLoad.Text = sample.MemoryLoadPercent is uint memoryLoad ? $"{memoryLoad}%" : "—";
+        Status.Text = feed == null ? "NVIDIA driver readings · Preview on this PC" : "NVIDIA driver readings";
     }
 
     private void ClearValues(string message)
     {
-        Temperature.Text = Clock.Text = Load.Text = Power.Text = "—";
+        Temperature.Text = Clock.Text = Load.Text = Power.Text = MemoryClock.Text = MemoryLoad.Text = "—";
         Status.Text = message;
+    }
+
+    // The LCD feed runs independently of this tab's preview polling, until it is switched off,
+    // the app closes or any exchange fails.
+    private CancellationTokenSource feed;
+    private bool changingSwitch;
+
+    // True while the feed holds the panel to select widgets, save and verify the first reading.
+    internal bool FeedPreparing { get; private set; }
+
+    internal void StopFeed() => feed?.Cancel();
+
+    private async void FeedToggled(object sender, RoutedEventArgs e)
+    {
+        if (changingSwitch) return;
+        if (FeedSwitch.IsChecked != true)
+        {
+            feed?.Cancel();
+            return;
+        }
+        if (feed != null) return;
+
+        var session = new CancellationTokenSource();
+        feed = session;
+        CancellationToken token = session.Token;
+        FeedPreparing = true;
+        FeedSwitch.IsEnabled = false;
+        FeedStatus.Text = "Preparing the LCD…";
+        try
+        {
+            await Task.Run(async () =>
+            {
+                string state = WindowsPanel.PrepareFeed();
+                using var monitor = new NvidiaMonitor();
+                WindowsPanel.SendFirstFeed(state, monitor.Sample());
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    FeedPreparing = false;
+                    FeedSwitch.IsEnabled = true;
+                    FeedStatus.Text = "Showing live readings on the LCD.";
+                });
+
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+                while (await timer.WaitForNextTickAsync(token))
+                {
+                    bool sent = WindowsPanel.TrySendFeed(monitor.Sample());
+                    await Dispatcher.InvokeAsync(() => FeedStatus.Text = sent
+                        ? $"Showing live readings on the LCD · updated {DateTime.Now:T}"
+                        : "Waiting for another LCD operation to finish…");
+                }
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            FeedStatus.Text = "LCD feed stopped.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or DllNotFoundException
+            or EntryPointNotFoundException or System.ComponentModel.Win32Exception)
+        {
+            FeedStatus.Text = $"LCD feed stopped. {error.Message}";
+        }
+        finally
+        {
+            FeedPreparing = false;
+            feed = null;
+            session.Dispose();
+            changingSwitch = true;
+            FeedSwitch.IsChecked = false;
+            FeedSwitch.IsEnabled = true;
+            changingSwitch = false;
+        }
     }
 }

@@ -23,7 +23,45 @@ internal sealed class WindowsPanel : IPanelTransport
             new GifUpload(new SessionLink(transfer)).Run(payload, progress)));
     }
 
-    private sealed class SessionLink(Func<byte[], bool, ModeQuery.Result> transfer) : IGifUploadLink
+    // Selects the feed widgets, saves the configuration and returns the state the feed must preserve.
+    internal static string PrepareFeed()
+    {
+        EnsureBusAvailable();
+        return WithPanelLock(() => ModeQuery.WithSession(transfer => LcdFeed.Prepare(new SessionLink(transfer))));
+    }
+
+    internal static void SendFirstFeed(string state, GpuSample sample) => WithPanelLock(() => ModeQuery.WithSession(transfer =>
+    {
+        LcdFeed.SendFirst(new SessionLink(transfer), state, sample);
+        return true;
+    }));
+
+    // Returns false, sending nothing, while another LCD operation such as an upload holds the panel.
+    internal static bool TrySendFeed(GpuSample sample)
+    {
+        using var bus = new Mutex(false, @"Local\AorusLcdManager.ModeControl");
+        bool held;
+        try { held = bus.WaitOne(0); }
+        catch (AbandonedMutexException)
+        {
+            bus.ReleaseMutex();
+            throw new InvalidOperationException("A previous LCD operation ended unexpectedly. Check the screen before trying again.");
+        }
+        if (!held)
+            return false;
+        try
+        {
+            ModeQuery.WithSession(transfer =>
+            {
+                LcdFeed.Send(new SessionLink(transfer), sample);
+                return true;
+            });
+            return true;
+        }
+        finally { bus.ReleaseMutex(); }
+    }
+
+    private sealed class SessionLink(Func<byte[], bool, ModeQuery.Result> transfer) : IPanelLink
     {
         public byte[] Read(byte[] frame) => RequireReply(transfer(frame, true));
 

@@ -44,7 +44,118 @@ internal static class ImagePreviewTests
         CheckPayloads();
         CheckUploadPayloads();
         CheckUploadSequence();
-        Console.WriteLine("Preview, LCD payload and upload checks passed.");
+        CheckFeed();
+        Console.WriteLine("Preview, LCD payload, upload and feed checks passed.");
+    }
+
+    private static void CheckFeed()
+    {
+        // The hardware-verified E3 layout, with fan and FPS zero because the driver cannot supply them.
+        var sample = new GpuSample(43, 1824, 37, 130.6, 1200, 40);
+        Check(LcdFeed.SensorFrame(sample).AsSpan(0, 18).SequenceEqual(
+            Convert.FromHexString("E3CB55AC38" + "2B" + "0720" + "25" + "0000" + "04B0" + "28" + "0000" + "0083")) &&
+            LcdFeed.SensorFrame(sample).Skip(18).All(b => b == 0), "feed E3 layout");
+        byte[] extremes = LcdFeed.SensorFrame(new GpuSample(300, 70000, 120, 1500, null, null));
+        Check(extremes[5] == 255 && extremes[6] == 0xFF && extremes[7] == 0xFF && extremes[8] == 100 &&
+            extremes[11] == 0 && extremes[13] == 0 && extremes[16] == 0x03 && extremes[17] == 0xE7, "feed clamps and missing values");
+        Check(LcdFeed.WidgetFrame(LcdFeed.Widgets, 4).AsSpan(0, 14).SequenceEqual(
+            Convert.FromHexString("E1CB55AC38" + "010101" + "00" + "0101" + "00" + "01" + "04")), "widget frame turns off fan and FPS");
+
+        // Widgets all on (as found on the card): select, confirm, save, confirm.
+        var link = new FeedLink(overlay: 0xFF, interval: 4);
+        string state = LcdFeed.Prepare(link);
+        Check(state == "0601/01/B704", "feed state " + state);
+        Check(string.Join(",", link.Log) ==
+            "R:D6,R:DE,R:D8,R:DF,W:E1,R:DF,R:DE,R:D8,R:DF,W:AA,T:2000,R:DE,R:D8,R:DF", "prepare order " + string.Join(",", link.Log));
+        Check(link.Frames.Single(f => f[0] == 0xE1)[13] == 4, "existing interval kept");
+        LcdFeed.SendFirst(link, state, sample);
+        Check(string.Join(",", link.Log.Skip(14)) == "W:E3,T:1000,R:DE,R:D8,R:DF", "first reading verified");
+        LcdFeed.Send(link, sample);
+        Check(link.Log[^1] == "W:E3", "later readings are single writes");
+
+        // Already configured: no E1. Missing interval falls back to 4 seconds.
+        link = new FeedLink(overlay: LcdFeed.Widgets, interval: 7);
+        LcdFeed.Prepare(link);
+        Check(!link.Log.Contains("W:E1"), "configured widgets left alone");
+        link = new FeedLink(overlay: 0xFF, interval: 0);
+        LcdFeed.Prepare(link);
+        Check(link.Frames.Single(f => f[0] == 0xE1)[13] == 4, "default interval");
+
+        // Refusals before any write.
+        foreach (var (bad, context) in new (FeedLink, string)[]
+        {
+            (new FeedLink(0xFF, 4) { Firmware = [0xD6, 0x14, 1, 2] }, "firmware"),
+            (new FeedLink(0xFF, 4) { Mode = 0x04 }, "static image mode"),
+            (new FeedLink(0xFF, 4) { Power = 2 }, "panel off"),
+            (new FeedLink(0xFF, 4) { Selector = 0 }, "selector"),
+            (new FeedLink(0xFF, 4) { BusConflict = true }, "bus conflict"),
+        })
+        {
+            MustFail<InvalidOperationException>(() => LcdFeed.Prepare(bad), context);
+            Check(!bad.Log.Any(entry => entry.StartsWith("W:")), context + " sent a write");
+        }
+
+        // Unconfirmed widgets stop before the save; any state change stops the feed.
+        var ignored = new FeedLink(0xFF, 4) { IgnoreWidgets = true };
+        MustFail<LcdFeedException>(() => LcdFeed.Prepare(ignored), "unconfirmed widgets");
+        Check(!ignored.Log.Contains("W:AA"), "no save without confirmed widgets");
+        var changedBySave = new FeedLink(0xFF, 4) { ChangeOn = 0xAA };
+        MustFail<LcdFeedException>(() => LcdFeed.Prepare(changedBySave), "state changed by the save");
+        var changedByFeed = new FeedLink(0xFF, 4) { ChangeOn = 0xE3 };
+        string kept = LcdFeed.Prepare(changedByFeed);
+        MustFail<LcdFeedException>(() => LcdFeed.SendFirst(changedByFeed, kept, sample), "state changed by the first reading");
+        var failing = new FeedLink(0xFF, 4) { FailOn = 0xE3 };
+        kept = LcdFeed.Prepare(failing);
+        MustFail<InvalidOperationException>(() => LcdFeed.Send(failing, sample), "write failure");
+    }
+
+    private sealed class FeedLink(byte overlay, byte interval) : IPanelLink
+    {
+        public byte[] Firmware { get; init; } = [0xD6, 0x12, 1, 2];
+        public byte Mode { get; set; } = 0x06;
+        public byte Power { get; init; } = 1;
+        public byte Selector { get; init; } = 1;
+        public bool BusConflict { get; init; }
+        public bool IgnoreWidgets { get; init; }
+        public byte ChangeOn { get; init; }
+        public byte FailOn { get; init; }
+        public List<string> Log { get; } = [];
+        public List<byte[]> Frames { get; } = [];
+        private byte widgets = overlay, seconds = interval;
+
+        public byte[] Read(byte[] frame)
+        {
+            Log.Add($"R:{frame[0]:X2}");
+            return frame[0] switch
+            {
+                0xD6 => Firmware,
+                0xDE => [0xDE, Mode, Power, 2],
+                0xD8 => [0xD8, Selector, 1, 2],
+                0xDF => [0xDF, widgets, seconds, 2],
+                _ => throw new InvalidOperationException("Unexpected query"),
+            };
+        }
+
+        public void Write(byte[] frame)
+        {
+            Log.Add($"W:{frame[0]:X2}");
+            Frames.Add(frame);
+            if (frame[0] == FailOn) throw new InvalidOperationException("Simulated NVIDIA status -1.");
+            if (frame[0] == ChangeOn) Mode = 0x02;
+            if (frame[0] == 0xE1 && !IgnoreWidgets)
+            {
+                widgets = 0;
+                for (int bit = 0; bit < 8; bit++) widgets |= (byte)(frame[5 + bit] << bit);
+                seconds = frame[13];
+            }
+        }
+
+        public void CheckBus()
+        {
+            if (BusConflict) throw new InvalidOperationException("Simulated OpenRGB conflict.");
+        }
+
+        public void Wait(int milliseconds) => Log.Add($"T:{milliseconds}");
     }
 
     private static BitmapSource Flat(Color color)
@@ -154,7 +265,7 @@ internal static class ImagePreviewTests
         Check(notGif.Log[^1] == "R:DE" && !notGif.Log.Contains("W:F2-01"), "no upload without GIF mode");
     }
 
-    private sealed class FakeLink(byte mode, int selector) : IGifUploadLink
+    private sealed class FakeLink(byte mode, int selector) : IPanelLink
     {
         public byte[] Firmware { get; init; } = [0xD6, 0x12, 1, 2];
         public byte Power { get; init; } = 1;

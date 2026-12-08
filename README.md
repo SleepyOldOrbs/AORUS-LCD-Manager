@@ -28,7 +28,16 @@ On the **Image preview** tab, open or drop a PNG, JPEG, BMP or GIF. Use zoom and
 
 **Export LCD payload** saves a ZIP with the cropped, encoded `payload.bin` and a timing and size manifest. Static payloads contain raw RGB565 pixels. Animations use the legacy RLE format and one uniform frame delay. The encoder repeats frames to preserve individual holds when they fit within 256 encoded frames. Larger schedules use a uniform approximation and the export reports it. The preview and export run on the PC while OpenRGB is active.
 
-The **GPU telemetry** tab reads temperature, graphics clock, utilization and instantaneous power once per second from NVIDIA's NVML interface. It identifies the card by the same PCI IDs as screen control. Unavailable metrics show a dash. The tab stops polling when hidden. These readings stay on the PC. Sending these readings to the panel is a future milestone. [NVIDIA monitoring interface](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
+The **GPU telemetry** tab reads temperature, graphics clock, utilization and instantaneous power once per second from NVIDIA's NVML interface. It identifies the card by the same PCI IDs as screen control. Unavailable metrics show a dash. The tab stops polling when hidden. These readings stay on the PC. The tab also shows memory clock and memory load.
+
+**Show these readings on the LCD** sends them to the panel once a second while the app is open, whichever tab is showing. Close OpenRGB and stop its service first. Starting the feed:
+
+1. Checks the F1.2 signature and that the panel is on in a verified screen.
+2. Turns off the fan and FPS widgets, which the driver cannot supply, and confirms this by readback.
+3. Saves the panel's LCD settings, so the reload that the first reading triggers after each panel restart changes nothing.
+4. Confirms that the screen, GIF bank and widgets are unchanged after the first reading.
+
+The feed then sends temperature, graphics clock, GPU load, memory clock, memory load and power. Power is shown in whole watts. It skips a second while another LCD operation, such as an upload, holds the panel, and stops on the first error or when the switch is turned off. [Telemetry findings](docs/Legacy-LCD.md#telemetry-test-result-8-december-2026) [NVIDIA monitoring interface](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
 
 Run `dotnet run --project tests/ModeControl` and `dotnet run --project tests/ImagePreview` to verify the offline workflows. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
 

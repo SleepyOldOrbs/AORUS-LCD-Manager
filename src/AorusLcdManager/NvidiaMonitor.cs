@@ -5,7 +5,8 @@ using System.Runtime.InteropServices;
 
 namespace AorusLcdManager;
 
-internal record struct GpuSample(uint? TemperatureCelsius, uint? ClockMegahertz, uint? LoadPercent, double? PowerWatts);
+internal record struct GpuSample(uint? TemperatureCelsius, uint? ClockMegahertz, uint? LoadPercent, double? PowerWatts,
+    uint? MemoryClockMegahertz = null, uint? MemoryLoadPercent = null);
 
 internal sealed class NvidiaMonitor : IDisposable
 {
@@ -44,12 +45,16 @@ internal sealed class NvidiaMonitor : IDisposable
         ObjectDisposedException.ThrowIf(device == 0, this);
         uint? temperature = nvmlDeviceGetTemperature(device, 0, out uint degrees) == 0 ? degrees : null;
         uint? clock = nvmlDeviceGetClockInfo(device, 0, out uint megahertz) == 0 ? megahertz : null;
-        uint? load = nvmlDeviceGetUtilizationRates(device, out Utilization utilization) == 0 ? utilization.Gpu : null;
+        bool utilized = nvmlDeviceGetUtilizationRates(device, out Utilization utilization) == 0;
+        uint? load = utilized ? utilization.Gpu : null;
+        uint? memoryLoad = utilized ? utilization.Memory : null;
+        // NVML_CLOCK_MEM is 2.
+        uint? memoryClock = nvmlDeviceGetClockInfo(device, 2, out uint memoryMegahertz) == 0 ? memoryMegahertz : null;
         var power = new FieldValue { FieldId = InstantPower };
         var result = nvmlDeviceGetFieldValues(device, 1, ref power);
         // NVML_VALUE_TYPE_UNSIGNED_INT is 1. The instant-power field uses milliwatts.
         double? watts = result == 0 && power.Status == 0 && power.Type == 1 ? (uint)power.Raw / 1000.0 : null;
-        return new GpuSample(temperature, clock, load, watts);
+        return new GpuSample(temperature, clock, load, watts, memoryClock, memoryLoad);
     }
 
     public void Dispose()

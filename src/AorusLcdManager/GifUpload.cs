@@ -1,7 +1,7 @@
 namespace AorusLcdManager;
 
-// One exchange on the LCD bus. Read sends a frame and reads four bytes; Write only sends.
-internal interface IGifUploadLink
+// One LCD bus session step. Read sends a frame and reads four bytes; Write only sends.
+internal interface IPanelLink
 {
     byte[] Read(byte[] frame);
     void Write(byte[] frame);
@@ -20,7 +20,7 @@ internal sealed class GifUploadException(string message, bool panelMayExpectData
 // The F1.2 GIF upload verified on hardware on 8 December 2026 (docs/Legacy-LCD.md):
 // select GIF mode, F2 01, F1 header, 256-byte pages, F2 02, then confirm the bank switch.
 // The header saves the panel's configuration. Nothing is retried; the first failure stops the upload.
-internal sealed class GifUpload(IGifUploadLink link)
+internal sealed class GifUpload(IPanelLink link)
 {
     internal const byte GifMode = 0x06;
     // Bank 2 starts at 0x01000000 and the static image area at 0x01300000.

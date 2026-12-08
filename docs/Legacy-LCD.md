@@ -244,6 +244,33 @@ The owner's notes:
 - The first E3 after each panel restart reloads the saved configuration. The app should treat the saved state as authoritative, or save its intended state before starting a feed.
 - Whether the panel returns to its placeholders when the feed stops was not observed.
 
+### Widget selection (E1) and the app feed
+
+The E1 handler at 0x7EA4 copies frame bytes 5–12 into the eight widget flags, in this order:
+
+| E1 byte | Address | Widget |
+| --- | --- | --- |
+| 5 | 0x45 | temperature |
+| 6 | 0x46 | clock |
+| 7 | 0x47 | load |
+| 8 | 0x4A | fan |
+| 9 | 0x48 | memory clock |
+| 10 | 0x49 | memory load |
+| 11 | 0x4B | FPS |
+| 12 | 0x4C | power |
+
+Byte 13 is stored as `seconds × 1000` at 0x70. The handler does not set the save flag. DF at 0x7CF4 packs the same flags as bits 0–7 in that widget order, and reports the interval in seconds as `0x70 / 1000`. This matches the vendor's SetDisplay and GetDisplay order. DF readback can therefore confirm an E1 exactly.
+
+[LcdFeed.cs](../src/AorusLcdManager/LcdFeed.cs) prepares the feed in this order:
+
+1. Read D6, DE (on in 02, 06 or 0B), D8 and DF.
+2. If the widgets are not `B7`, send E1 to turn off fan and FPS, keeping the current interval (or 4 s if it is outside 1–60), and require DF to confirm.
+3. Record the state, send AA, wait 2 s and require the same state.
+4. Send the first E3, wait 1 s and require the same state again.
+5. Send one E3 per second until the switch is turned off, the app closes or any exchange fails.
+
+Each send takes the app's panel mutex without waiting and skips that second if an upload or screen change holds it. NVML now also supplies memory clock (`NVML_CLOCK_MEM`) and memory utilization. The offline suite checks the E3 bytes against the hardware-verified layout, clamping and missing values, and the E1 bytes. It also covers the order of the preparation and first-reading checks, the refusals before any write, unconfirmed widgets, state changes after the save or first reading, and write failures. The E1 command itself has not been sent to the card yet.
+
 ## PC preview colour check
 
 The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.

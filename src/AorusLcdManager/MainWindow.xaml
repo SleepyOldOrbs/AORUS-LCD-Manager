@@ -67,7 +67,7 @@
                 <local:ImagePreview x:Name="ImageTab" UploadFinished="UploadFinished" />
             </TabItem>
             <TabItem Header="GPU telemetry" Padding="16,6">
-                <local:TelemetryView />
+                <local:TelemetryView x:Name="TelemetryTab" />
             </TabItem>
         </TabControl>
     </StackPanel>

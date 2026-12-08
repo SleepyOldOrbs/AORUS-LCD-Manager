@@ -377,6 +377,19 @@ A still picture fits the emulated playback with the saved frame count of 2. Fram
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTwoBankTrial.ps1
 ```
 
+**Run, 8 December 2026.** The owner authorized running the hardware steps from the session. The run started at 11:00:52 UTC with the OpenRGB service stopped, no competing client, and no sleep since the GIF mode check. Every NVAPI status was zero:
+
+| Stage | Reply |
+| --- | --- |
+| Firmware | D6 12 01 02 |
+| Starting mode, starting bank | DE 0B 01 02, D8 01 01 01 |
+| GIF mode after E5 06 | DE 06 01 01 |
+| After the bank-2 upload | D8 02 02 01, DE 06 01 01 |
+| After the bank-1 upload | D8 01 01 02, DE 06 01 02 |
+| Restore after E5 0B, 15 s later | DE 0B 01 02 |
+
+Both banks now hold the three-frame payload and the selector is 01. The finish behaviour matched the emulation twice: 01→02 and 02→01. The owner answered **"Moving picture"** for the panel before the restart. The frame-0 offset still came from bank 1's previous table at that point, so this answer needs a description of what moved before it can be interpreted.
+
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.

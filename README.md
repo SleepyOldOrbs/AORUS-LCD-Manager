@@ -16,7 +16,9 @@ The app checks for the exact PCI identity at startup through NVIDIA's adapter in
 
 Close the OpenRGB desktop app and stop its Windows service, if installed, before reading or applying a screen. This version checks for competing clients and leaves service control to Windows. Restart OpenRGB after panel operations. The app runs without GCC or a background service.
 
-On the **Image preview** tab, open or drop a PNG, JPEG or BMP up to 32 megapixels. Use zoom and position to crop to the 320 × 170 panel aspect ratio. JPEG orientation is applied before cropping, and transparent pixels show against black. **Reset crop** returns to the centered crop. The preview runs on the PC and can be used while OpenRGB is active. GIF previews, media transfer and LCD telemetry are future milestones.
+On the **Image preview** tab, open or drop a PNG, JPEG, BMP or GIF. Use zoom and position to crop to the 320 × 170 panel aspect ratio. JPEG orientation is applied before cropping, and transparent pixels show against black. **Reset crop** returns to the centered crop. GIF playback uses the source frame delays and loop count, with 100 ms for an unspecified frame delay. Pause or replay it using the playback button. The preview stops advancing when its tab is hidden. Files must be at most 64 MiB. Still images are limited to 32 megapixels and GIFs to 256 frames and 96 MiB of decoded canvas data.
+
+The preview runs on the PC and can be used while OpenRGB is active. On-panel GIF timing and capacity are still under study. Media transfer and LCD telemetry are future milestones.
 
 Run `dotnet run --project tests/ModeControl` and `dotnet run --project tests/ImagePreview` to verify the offline workflows. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
 

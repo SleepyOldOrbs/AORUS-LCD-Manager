@@ -10,15 +10,14 @@ internal static class ImageRaster
     internal const int Width = 320;
     internal const int Height = 170;
 
-    internal static BitmapSource Load(Stream stream)
+    internal static BitmapSource Load(BitmapDecoder decoder)
     {
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
         if (decoder is not (PngBitmapDecoder or JpegBitmapDecoder or BmpBitmapDecoder) || decoder.Frames.Count != 1)
-            throw new InvalidDataException("Choose a single PNG, JPEG or BMP image.");
+            throw new InvalidDataException("Choose a single PNG, JPEG or BMP image, or an animated GIF.");
 
         BitmapFrame frame = decoder.Frames[0];
         if ((long)frame.PixelWidth * frame.PixelHeight > 32_000_000)
-            throw new InvalidDataException("This preview supports images up to 32 megapixels.");
+            throw new InvalidDataException("This preview supports still images up to 32 megapixels.");
 
         ushort orientation = 1;
         if (decoder is JpegBitmapDecoder && frame.Metadata is BitmapMetadata metadata &&

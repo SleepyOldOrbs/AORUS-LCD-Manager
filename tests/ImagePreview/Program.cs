@@ -34,8 +34,49 @@ internal static class ImagePreviewTests
         using var png = new MemoryStream();
         new PngBitmapEncoder { Frames = { BitmapFrame.Create(horizontal) } }.Save(png);
         png.Position = 0;
-        Check(ImageRaster.Load(png).PixelWidth == 320, "load PNG");
-        Console.WriteLine("Image preview passed crop, resize, zoom, opacity, EXIF and PNG checks.");
+        Check(PreviewMedia.Load(png).Frames[0].Image.PixelWidth == 320, "load PNG");
+        CheckGif();
+        Console.WriteLine("Preview passed still-image and GIF compositing, timing and loop metadata checks.");
+    }
+
+    private static void CheckGif()
+    {
+        using var gif = new MemoryStream();
+        using var writer = new BinaryWriter(gif);
+        writer.Write("GIF89a"u8);
+        // 6 × 4, four global palette entries; green is the logical background.
+        writer.Write(new byte[] { 6, 0, 4, 0, 0x81, 3, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 255, 0 });
+        writer.Write(new byte[] { 0x21, 0xFF, 11 });
+        writer.Write("NETSCAPE2.0"u8);
+        writer.Write(new byte[] { 3, 1, 2, 0, 0 });
+        WriteGifPixel(writer, 0, 0, 1, 1, 4);
+        WriteGifPixel(writer, 2, 1, 2, 2, 12);
+        WriteGifPixel(writer, 4, 2, 2, 3, 20);
+        WriteGifPixel(writer, 0, 0, 0, 1, 4, transparent: true);
+        writer.Write((byte)0x3B);
+        writer.Flush();
+        gif.Position = 0;
+
+        PreviewMedia media = PreviewMedia.Load(gif);
+        Check(media.Frames.Count == 4 && media.Repeats == 2, "GIF frame and repeat count");
+        Check(media.Frames.Select(frame => frame.DelayMs).SequenceEqual(new[] { 40, 120, 200, 40 }), "GIF source timing");
+        BitmapSource first = media.Frames[0].Image;
+        Check(first.PixelWidth == 6 && first.PixelHeight == 4 && Pixel(first, 5, 3) == Colors.Lime, "GIF logical canvas");
+        Check(Pixel(media.Frames[1].Image, 0, 0) == Red && Pixel(media.Frames[1].Image, 2, 1) == Blue,
+            "GIF offset and previous pixels");
+        Check(Pixel(media.Frames[2].Image, 2, 1) == Colors.Lime && Pixel(media.Frames[2].Image, 4, 2) == Blue,
+            "GIF restore to background");
+        Check(Pixel(media.Frames[3].Image, 4, 2) == Colors.Lime && Pixel(media.Frames[3].Image, 0, 0) == Red,
+            "GIF restore previous and transparent update");
+    }
+
+    private static void WriteGifPixel(BinaryWriter writer, byte left, byte top, byte color, byte disposal,
+        byte delay, bool transparent = false)
+    {
+        writer.Write(new byte[] { 0x21, 0xF9, 4, (byte)((disposal << 2) | (transparent ? 1 : 0)), delay, 0, 0, 0 });
+        writer.Write(new byte[] { 0x2C, left, 0, top, 0, 1, 0, 1, 0, 0 });
+        ushort lzw = (ushort)(4 | (color << 3) | (5 << 6)); // clear, literal palette index, end
+        writer.Write(new byte[] { 2, 2, (byte)lzw, (byte)(lzw >> 8), 0 });
     }
 
     private static readonly Color Red = Colors.Red;

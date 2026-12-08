@@ -2,23 +2,34 @@ using Microsoft.Win32;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace AorusLcdManager;
 
 public partial class ImagePreview : UserControl
 {
-    private BitmapSource source;
+    private readonly DispatcherTimer playback = new(DispatcherPriority.Background);
+    private PreviewMedia media;
+    private int index;
+    private int completedRepeats;
+    private bool playing;
+    private bool finished;
     private bool importing;
 
-    public ImagePreview() => InitializeComponent();
+    public ImagePreview()
+    {
+        InitializeComponent();
+        playback.Tick += Advance;
+        IsVisibleChanged += (_, _) => ScheduleFrame();
+        Unloaded += (_, _) => playback.Stop();
+    }
 
     private async void OpenClick(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
             Title = "Open an image for the LCD",
-            Filter = "Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp",
+            Filter = "Images and animations (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             await ImportAsync(dialog.FileName);
@@ -44,27 +55,36 @@ public partial class ImagePreview : UserControl
         if (importing) return;
         importing = true;
         OpenButton.IsEnabled = false;
+        playback.Stop();
         ImageStatus.Text = "Opening image…";
         try
         {
-            BitmapSource loaded = await Task.Run(() =>
+            PreviewMedia loaded = await Task.Run(() =>
             {
                 using var stream = File.OpenRead(path);
-                return ImageRaster.Load(stream);
+                return PreviewMedia.Load(stream);
             });
 
             // Render before replacing the current image so decode errors preserve the prior preview.
-            PreviewImage.Source = ImageRaster.Render(loaded, 1, .5, .5);
-            source = null;
+            var first = loaded.Frames[0].Image;
+            PreviewImage.Source = ImageRaster.Render(first, 1, .5, .5);
+            media = null;
             ResetCrop();
-            source = loaded;
-            FileDetails.Text = $"{Path.GetFileName(path)}  ·  {source.PixelWidth} × {source.PixelHeight}";
+            media = loaded;
+            index = completedRepeats = 0;
+            finished = false;
+            playing = loaded.Frames.Count > 1;
+            string details = $"{Path.GetFileName(path)}  ·  {first.PixelWidth} × {first.PixelHeight}";
+            FileDetails.Text = playing ? $"{details}  ·  {loaded.Frames.Count} frames" : details;
             DropHint.Visibility = Visibility.Collapsed;
             CropControls.IsEnabled = true;
-            ImageStatus.Text = "Preview on this PC";
+            PlaybackButton.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+            PlaybackButton.Content = "Pause";
+            ImageStatus.Text = playing ? "Preview uses the GIF’s frame delays" : "Preview on this PC";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
-            or NotSupportedException or ArgumentException or System.Runtime.InteropServices.COMException)
+            or InvalidDataException or FormatException or NotSupportedException or ArgumentException
+            or System.Runtime.InteropServices.COMException)
         {
             ImageStatus.Text = $"Could not open the image. {error.Message}";
         }
@@ -72,13 +92,61 @@ public partial class ImagePreview : UserControl
         {
             importing = false;
             OpenButton.IsEnabled = true;
+            ScheduleFrame();
         }
     }
 
-    private void CropChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void ScheduleFrame()
     {
-        if (source != null)
-            PreviewImage.Source = ImageRaster.Render(source, Zoom.Value, Horizontal.Value, Vertical.Value);
+        playback.Stop();
+        if (!playing || importing || !IsVisible) return;
+
+        playback.Interval = TimeSpan.FromMilliseconds(media.Frames[index].DelayMs);
+        playback.Start();
+    }
+
+    private void Advance(object sender, EventArgs e)
+    {
+        if (index + 1 < media.Frames.Count)
+            index++;
+        else if (media.Repeats == null || completedRepeats < media.Repeats.Value)
+        {
+            if (media.Repeats.HasValue)
+                completedRepeats++;
+            index = 0;
+        }
+        else
+        {
+            finished = true;
+            playing = false;
+            PlaybackButton.Content = "Replay";
+            playback.Stop();
+            return;
+        }
+
+        RenderCurrentFrame();
+        ScheduleFrame();
+    }
+
+    private void PlaybackClick(object sender, RoutedEventArgs e)
+    {
+        if (finished)
+        {
+            index = completedRepeats = 0;
+            finished = false;
+            RenderCurrentFrame();
+        }
+        playing = !playing;
+        PlaybackButton.Content = playing ? "Pause" : "Play";
+        ScheduleFrame();
+    }
+
+    private void CropChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => RenderCurrentFrame();
+
+    private void RenderCurrentFrame()
+    {
+        if (media != null)
+            PreviewImage.Source = ImageRaster.Render(media.Frames[index].Image, Zoom.Value, Horizontal.Value, Vertical.Value);
     }
 
     private void ResetClick(object sender, RoutedEventArgs e) => ResetCrop();

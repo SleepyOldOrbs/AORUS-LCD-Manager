@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/AorusLcdManager/ImageRaster.cs" Link="ImageRaster.cs" />
+    <Compile Include="../../src/AorusLcdManager/PreviewMedia.cs" Link="PreviewMedia.cs" />
   </ItemGroup>
 </Project>

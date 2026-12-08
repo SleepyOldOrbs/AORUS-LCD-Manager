@@ -273,6 +273,8 @@ Each send takes the app's panel mutex without waiting and skips that second if a
 
 **Readings after the feed stops.** The owner then uploaded a JPEG with the switch off and still saw values drawn over it. Stopping E3 does not change the widget flags saved by the feed's AA. The panel keeps drawing the enabled widgets with the last values received, or the placeholders after a restart. With all eight flags clear, the selector at 0x2B88 falls through to 0x2C56: it clears its 0x398-byte widget buffer at 0x20000EDC, stores slot 8 and returns, with no search loop. `LcdFeed.HideReadings` therefore runs the same checks as the feed: D6, DE, D8 and DF, then E1 with every flag clear and the interval kept, confirmed by DF, then AA with the state confirmed after 2 s. Turning the switch off runs it once the feed loop has ended, and a separate button runs it when no feed is active.
 
+On 8 December 2026, **Remove readings from LCD** in build `4fa1341` reported "Readings removed from the LCD and saved". The DF confirmation and the state checks after AA had passed. The owner confirmed that the uploaded JPEG then showed with no readings. Whether the cleared flags survive a sleep has not been observed.
+
 ## PC preview colour check
 
 The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.

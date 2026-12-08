@@ -4,7 +4,7 @@
 
 Windows and NVAPI identified one matching GPU, PCI 10DE:2C02 with subsystem 1458:418C. The approved firmware exchange returned `D6 12 01 02` at 7-bit address 0x61 on NVIDIA port 1 at 400 kHz. Both driver calls succeeded. This establishes the legacy protocol and the panel's reported F1.2. The physical controller part number and current display mode are still unknown. The inventory utility performs passive Windows discovery on every run, so its firmware field remains empty even on a board that matches this report. [Local measurement](../RESEARCH.md)
 
-On 8 December 2026 this card returned `DE 0B 01 00` to the single approved mode query. The power byte indicates on. The observed screen code 0B has no verified mapping in the table below. After the query, the owner saw a character spinning a skateboard and rocking to floating music icons, followed by “Hi Aorus” text and a static logo. The sequence appeared to return to the character. This provides a visual baseline for this card. A single readback does not establish whether all three scenes share code 0B or whether the panel cycles between modes. Restoration from this state remains unverified.
+On 8 December 2026 this card returned `DE 0B 01 00` to the single approved mode query. The power byte indicates on. The observed screen code 0B has no verified mapping in the table below. After the query, the owner saw a character spinning a skateboard and rocking to floating music icons, followed by “Hi Aorus” text and a static logo. The sequence appeared to return to the character. This provides a visual baseline for this card. Subsequent scene-labelled measurements returned 0B in all three scenes (see below). Restoration from this state remains unverified.
 
 ## Independent check against Gigabyte's F1.2 package
 
@@ -90,3 +90,13 @@ powershell -NoProfile -STA -ExecutionPolicy Bypass -File diagnostics/Observe-Leg
 The window waits for Start before pausing OpenRGB. The administrator prompt is for service control only. Watch the physical GPU and click the corresponding scene while it is visible. Each scene button is available once. The console records the chosen label, UTC start and end of the exchange, NVAPI statuses and raw bytes. The observer checks the PCI match each time. On close it restores the OpenRGB service and desktop client if it paused them. Active capture expires after two minutes. The previous unclassified reply 0B/on is an expected observation; another unclassified state ends the session.
 
 Equal sampled mode bytes across different observed scenes would show that a constant mode can span those samples. Unequal valid replies would demonstrate that the reported mode changed between samples. Neither outcome proves that setting a mode restores the same artwork or playback position.
+
+### Measured result, 8 December 2026
+
+| Observed scene | UTC start | UTC end | Write / read status | Raw reply |
+| --- | --- | --- | --- | --- |
+| Skateboard / music | 08:21:02.430560 | 08:21:02.450259 | 0 / 0 | DE 0B 01 00 |
+| Hi Aorus | 08:21:19.430887 | 08:21:19.441035 | 0 / 0 | DE 0B 01 00 |
+| Static logo | 08:21:24.988661 | 08:21:24.993077 | 0 / 0 | DE 0B 01 00 |
+
+Every observed scene reported the same mode and on-state. A DE query alone cannot distinguish these three scenes on this unit. The samples do not cover the transitions between scenes. Use the visible sequence as the local description for 0B on this F1.2 card. Its vendor name and the command sequence that would restore it remain unverified. The capture closed after the third query and the OpenRGB service and desktop client resumed.

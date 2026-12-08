@@ -289,6 +289,18 @@ With selector 02 an F1 GIF header routes to address 0 (emulated with the existin
 uv run --isolated --no-project --with unicorn==2.1.4 python tests/Verify-F12GifPlayback.py "C:\path\to\Gv_lcd_fw_update_N50_ICE_F1.2.exe"
 ```
 
+### Vendor GIF upload compared with the trial
+
+Decompiled the GIF path of the signed GCC 26.11.19.01 VGA module (ucVga.dll, SHA-256 as above) with ILSpy 11.2. Nothing was executed. Only findings are recorded.
+
+- **Container.** The vendor encoder writes the same layout the trial used: a 2-byte frame count, then a 10-byte entry per frame with the inclusive end offset, width, height and compression format, followed by the compressed frames. Frames are 320 × 170 little-endian RGB565. The first entry's end counts from 2 + 10 × frame count.
+- **Transfer.** SendImage uses GIF destination 0, which leaves the bank choice to the firmware selector. It requests one page per 256 bytes plus one, sends the first frame's delay only, and uses 4 KiB erase preparation below 20,480 bytes. It uses the same waits as the trial. It sends nothing after F2 finish. No reset, bank selection or frame-count handling follows.
+- **Surrounding flow.** The user selects GIF mode before uploading. The crop dialog stops the AorusLcdService Windows service during the transfer and restarts it afterwards. **Apply** then sends an explicit save (0xAA).
+
+The vendor app therefore has no workaround for the F1.2 frame-0 offset. Each alternate-bank upload on F1.2 would depend on bank 1's frame count in the same way, which fits the F1.3 release note about missing GIFs. The trial's only material differences from the vendor flow are the absent explicit save and Apply step. The trial's payload format agrees with it.
+
+One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.
+
 ## OpenRGB coordination on Windows
 
 OpenRGB revision 86938c5 registers the MASTER ICE GPU's RGB detector at address 0x75 on its Blackwell path and has a legacy registration at 0x71. Both use the same exact PCI identity. The Windows NVIDIA I²C path sets port 1, which is also the port used for the legacy LCD at 0x61. The upstream NVAPI implementation calls the driver directly. The named global SMBus mutex in OpenRGB is in the PawnIO implementation. The inspected NVAPI implementation and SDK packet definitions expose no cooperating lock for the LCD's multi-frame transactions. [Blackwell detector](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/Controllers/GigabyteRGBFusion2BlackwellGPUController/GigabyteRGBFusion2BlackwellGPUControllerDetect.cpp) · [NVAPI implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_nvapi.cpp) · [PawnIO implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_pawnio.cpp) · [SDK packet definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/NetworkProtocol.h)

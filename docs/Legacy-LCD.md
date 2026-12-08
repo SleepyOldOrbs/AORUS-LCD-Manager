@@ -404,6 +404,30 @@ Both banks now hold the three-frame payload and the selector is 01. The finish b
 - **Uploads need no AA.** The F1 header saves the configuration, with the selector as it was at header time.
 - **The delay byte gives a visibly fast alternation at 250.** The unit is still unmeasured.
 
+### Desktop app upload
+
+[GifUpload.cs](../src/AorusLcdManager/GifUpload.cs) implements the verified sequence:
+
+1. Read D6, DE (on in 02, 0B or 06) and the D8 selector.
+2. Send E5 06 if needed and confirm DE 06.
+3. Wait 2 s, send F2 01, wait 0.5 s and send the F1 header. The header targets address 0 with type 2, `length / 256 + 1` pages, the frame count, the delay and the erase mode.
+4. Wait out the vendor erase time: 400 ms per 4 KiB below 20,480 bytes, otherwise 2 s per 64 KiB, then 1 s.
+5. Send the pages, wait 0.5 s, then send F2 02.
+6. Require D8 to report the other bank and DE 06.
+
+All pages go through one NVAPI session ([ModeQuerySession.cs](../src/AorusLcdManager/ModeQuerySession.cs)) under the app's panel mutex. Bus conflicts are checked before every command and every 32 pages. Failures after the header are reported as possibly leaving the panel expecting data. `LcdMediaEncoder.PrepareUpload` always writes RLE entries and adds a leading copy of the first visible frame. It caps visible frames at 255 and the payload at 3 MiB. The Screen tab reads and selects mode 06 as "Uploaded animation".
+
+The offline suite checks the following:
+
+- For green and blue at 250 ms, the encoder reproduces the byte layout that played on the card, apart from the placeholder colour.
+- The F1 header equals the trial header.
+- The pages, padding, waits and order match the verified sequence.
+- Firmware, screen, power, selector and bus refusals happen before any write.
+- Each transfer stage stops at its first failure.
+- A wrong bank or mode readback ends the upload.
+
+The app's upload has not yet run on the card.
+
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.

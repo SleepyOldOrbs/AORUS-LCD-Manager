@@ -42,7 +42,168 @@ internal static class ImagePreviewTests
         CheckGif();
         CheckPanelColor();
         CheckPayloads();
-        Console.WriteLine("Preview and LCD payload checks passed.");
+        CheckUploadPayloads();
+        CheckUploadSequence();
+        Console.WriteLine("Preview, LCD payload and upload checks passed.");
+    }
+
+    private static BitmapSource Flat(Color color)
+    {
+        BitmapSource bitmap = Bitmap(320, 170, (_, _) => color);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static void CheckUploadPayloads()
+    {
+        // Green then blue at 250 ms must reproduce the payload that played on the card on 8 December 2026,
+        // except that frame 0 now repeats the first visible frame instead of being red.
+        var greenBlue = new PreviewMedia([new PreviewFrame(Flat(Colors.Lime), 250), new PreviewFrame(Flat(Blue), 250)], null);
+        LcdPayload upload = LcdMediaEncoder.PrepareUpload(greenBlue, 1, .5, .5);
+        byte[] verified = Convert.FromHexString(
+            "0300" + "270000004001AA000300" + "2F0000004001AA000300" + "370000004001AA000300" +
+            "FFFFE00781D4E007" + "FFFFE00781D4E007" + "FFFF1F0081D41F00");
+        Check(upload.Data.AsSpan().SequenceEqual(verified), "upload matches the hardware-verified payload layout");
+        Check(upload.FrameCount == 3 && upload.LeadingFrames == 1 && upload.VisibleFrames == 2 &&
+            upload.DelayMs == 250 && upload.Pages == 1, "upload frame counts and timing");
+        byte[] header = GifUpload.Header(upload);
+        Check(header.AsSpan(0, 19).SequenceEqual(Convert.FromHexString(
+            "F1CB55AC38" + "00000000" + "02" + "00000001" + "0003" + "FA" + "01" + "00")) &&
+            header.Length == 256 && header.Skip(19).All(b => b == 0),
+            "upload header matches the verified trial header");
+        Check(GifUpload.EraseWait(upload.Data.Length) == 1400, "small upload erase wait");
+
+        // A still image becomes a placeholder plus one RLE frame, which the panel then holds.
+        BitmapSource striped = Bitmap(320, 170, (x, _) => x % 2 == 0 ? Red : Blue);
+        striped.Freeze();
+        LcdPayload still = LcdMediaEncoder.PrepareUpload(new PreviewMedia([new PreviewFrame(striped, 0)], 0), 1, .5, .5);
+        var stripedBytes = new byte[108800];
+        ImageRaster.Render(striped, 1, .5, .5).CopyPixels(stripedBytes, 640, 0);
+        Check(still.FrameCount == 2 && still.VisibleFrames == 1 && still.DelayMs == 250, "still upload is two frames");
+        Check(BinaryPrimitives.ReadUInt16LittleEndian(still.Data.AsSpan(10)) == 3 &&
+            BinaryPrimitives.ReadUInt16LittleEndian(still.Data.AsSpan(20)) == 3, "still upload uses RLE entries");
+        Check(ExpandFrame(still.Data, 0).AsSpan().SequenceEqual(stripedBytes) &&
+            ExpandFrame(still.Data, 1).AsSpan().SequenceEqual(stripedBytes), "still upload frames round trip");
+        // 22-byte table plus two literal frames of 108,800 pixel bytes and two 32,767-pixel tokens:
+        // four 64 KiB blocks at 2 s, then 1 s.
+        Check(still.Data.Length == 22 + 2 * 108_804 && GifUpload.Header(still)[17] == 2 &&
+            GifUpload.EraseWait(still.Data.Length) == 9000, "large upload uses 64 KiB preparation");
+
+        var tooMany = new PreviewMedia(Enumerable.Repeat(new PreviewFrame(Flat(Red), 40), 256).ToArray(), null);
+        MustFail<InvalidDataException>(() => LcdMediaEncoder.PrepareUpload(tooMany, 1, .5, .5), "256 visible frames rejected");
+        Check(LcdMediaEncoder.Prepare(tooMany, 1, .5, .5).FrameCount == 256, "export still allows 256 frames");
+        MustFail<ArgumentException>(() => GifUpload.Validate(LcdMediaEncoder.Prepare(greenBlue, 1, .5, .5)),
+            "export payload refused for upload");
+        var oversized = upload with { Data = new byte[GifUpload.MaxPayloadBytes + 1] };
+        MustFail<InvalidOperationException>(() => GifUpload.Validate(oversized), "payload above 3 MiB refused");
+    }
+
+    private static void CheckUploadSequence()
+    {
+        LcdPayload small = LcdMediaEncoder.PrepareUpload(
+            new PreviewMedia([new PreviewFrame(Flat(Colors.Lime), 250), new PreviewFrame(Flat(Blue), 250)], null), 1, .5, .5);
+        var multi = small with { Data = Enumerable.Range(0, 700).Select(i => (byte)(i * 7)).ToArray() };
+
+        // From the original loop on bank 1: select GIF mode, upload, confirm bank 2.
+        var link = new FakeLink(mode: 0x0B, selector: 1);
+        var result = new GifUpload(link).Run(multi);
+        Check(result.Bank == 2 && result.Pages == 3, "upload result");
+        Check(string.Join(",", link.Log) ==
+            "R:D6,R:DE,R:D8,W:E5-06,R:DE,T:2000,W:F2-01,T:500,W:F1,T:1400,W:page,W:page,W:page,T:500,W:F2-02,R:D8,R:DE",
+            "upload order and waits: " + string.Join(",", link.Log));
+        Check(link.Pages.SelectMany(p => p).Take(700).SequenceEqual(multi.Data) &&
+            link.Pages.SelectMany(p => p).Skip(700).All(b => b == 0) && link.Pages.All(p => p.Length == 256),
+            "pages carry the payload with zero padding");
+
+        // Already in GIF mode on bank 2: no selection, expect bank 1.
+        link = new FakeLink(mode: 0x06, selector: 2);
+        Check(new GifUpload(link).Run(small).Bank == 1 && !link.Log.Contains("W:E5-06"), "upload from GIF mode on bank 2");
+
+        // Refusals before any write.
+        foreach (var (bad, context) in new (FakeLink, string)[]
+        {
+            (new FakeLink(0x0B, 1) { Firmware = [0xD6, 0x14, 1, 2] }, "firmware"),
+            (new FakeLink(0x03, 1), "unknown starting screen"),
+            (new FakeLink(0x0B, 1) { Power = 2 }, "panel off"),
+            (new FakeLink(0x0B, 0), "unknown selector"),
+            (new FakeLink(0x0B, 1) { BusConflictAt = 0 }, "bus conflict"),
+        })
+        {
+            var error = MustFail<GifUploadException>(() => new GifUpload(bad).Run(small), context);
+            Check(!error.PanelMayExpectData && !bad.Log.Any(entry => entry.StartsWith("W:")), context + " sent a write");
+        }
+
+        // Failures during the transfer stop at once and warn that the panel may expect data.
+        foreach (var (failAt, expectData) in new[] { ("W:F2-01", false), ("W:F1", true), ("W:page", true), ("W:F2-02", true) })
+        {
+            var failing = new FakeLink(0x0B, 1) { FailWrite = failAt };
+            var error = MustFail<GifUploadException>(() => new GifUpload(failing).Run(multi), failAt);
+            Check(error.PanelMayExpectData == expectData && failing.Log[^1] == failAt, failAt + " stopped without further traffic");
+        }
+        // Checks run before D6, DE, D8, E5, DE, F2 01, F1, then every 32 pages: the eighth precedes page 1.
+        var conflict = new FakeLink(0x0B, 1) { BusConflictAt = 7 };
+        MustFail<GifUploadException>(() => new GifUpload(conflict).Run(multi), "bus conflict during transfer");
+        Check(conflict.Log.Last(entry => entry.StartsWith("W:")) == "W:F1" && !conflict.Log.Contains("W:page"),
+            "bus conflict before the first page stops the transfer");
+
+        var unchanged = new FakeLink(0x0B, 1) { SelectorAfter = 1 };
+        var bank = MustFail<GifUploadException>(() => new GifUpload(unchanged).Run(small), "bank not switched");
+        Check(bank.PanelMayExpectData && unchanged.Log[^1] == "R:D8", "bank mismatch stops after the readback");
+        var notGif = new FakeLink(0x0B, 1) { ModeAfterSelect = 0x0B };
+        MustFail<GifUploadException>(() => new GifUpload(notGif).Run(small), "GIF mode not confirmed");
+        Check(notGif.Log[^1] == "R:DE" && !notGif.Log.Contains("W:F2-01"), "no upload without GIF mode");
+    }
+
+    private sealed class FakeLink(byte mode, int selector) : IGifUploadLink
+    {
+        public byte[] Firmware { get; init; } = [0xD6, 0x12, 1, 2];
+        public byte Power { get; init; } = 1;
+        public int SelectorAfter { get; init; } = 3 - selector;
+        public byte ModeAfterSelect { get; init; } = 0x06;
+        public string FailWrite { get; init; }
+        public int BusConflictAt { get; init; } = -1;
+        public List<string> Log { get; } = [];
+        public List<byte[]> Pages { get; } = [];
+        private byte currentMode = mode;
+        private bool finished;
+        private int checks;
+
+        public byte[] Read(byte[] frame)
+        {
+            Log.Add($"R:{frame[0]:X2}");
+            return frame[0] switch
+            {
+                0xD6 => Firmware,
+                0xDE => [0xDE, currentMode, Power, 1],
+                0xD8 => [0xD8, (byte)(finished ? SelectorAfter : selector), 1, 1],
+                _ => throw new InvalidOperationException("Unexpected query"),
+            };
+        }
+
+        public void Write(byte[] frame)
+        {
+            bool command = frame[1] == 0xCB && frame[2] == 0x55 && frame[0] is 0xE5 or 0xF1 or 0xF2;
+            string entry = !command ? "W:page" : frame[0] == 0xF1 ? "W:F1" : $"W:{frame[0]:X2}-{frame[5]:X2}";
+            Log.Add(entry);
+            if (entry == "W:page") Pages.Add(frame);
+            if (entry == FailWrite) throw new InvalidOperationException("Simulated NVIDIA status -1.");
+            if (entry == "W:E5-06") currentMode = ModeAfterSelect;
+            if (entry == "W:F2-02") finished = true;
+        }
+
+        public void CheckBus()
+        {
+            if (checks++ == BusConflictAt) throw new InvalidOperationException("Simulated OpenRGB conflict.");
+        }
+
+        public void Wait(int milliseconds) => Log.Add($"T:{milliseconds}");
+    }
+
+    private static T MustFail<T>(Action action, string context) where T : Exception
+    {
+        try { action(); }
+        catch (T error) { return error; }
+        throw new Exception("Check failed: " + context + " did not fail");
     }
 
     private static void CheckPayloads()

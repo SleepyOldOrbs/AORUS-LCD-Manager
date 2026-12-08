@@ -53,8 +53,11 @@
         <DockPanel Margin="0,12,0,0">
             <Button x:Name="PlaybackButton" DockPanel.Dock="Right" Click="PlaybackClick"
                     Content="Pause" Visibility="Collapsed" MinWidth="86" />
+            <Button x:Name="UploadButton" DockPanel.Dock="Right" Click="UploadClick"
+                    Content="Upload to LCD…" IsEnabled="False" Margin="10,0,0,0"
+                    Background="#89DFC7" Foreground="#111A1C" FontWeight="SemiBold" />
             <Button x:Name="ExportButton" DockPanel.Dock="Right" Click="ExportClick"
-                    Content="Export LCD payload…" IsEnabled="False" Margin="10,0" />
+                    Content="Export LCD payload…" IsEnabled="False" Margin="10,0,0,0" />
             <TextBlock x:Name="ImageStatus" Text="Preview on this PC" Foreground="#B4C1CF"
                        VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </DockPanel>

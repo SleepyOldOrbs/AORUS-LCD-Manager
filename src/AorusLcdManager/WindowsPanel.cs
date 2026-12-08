@@ -8,7 +8,37 @@ internal sealed class WindowsPanel : IPanelTransport
 {
     internal static bool BoardPresent() => ModeQuery.BoardPresent();
 
-    internal Screen Access(Screen? screen)
+    internal Screen Access(Screen? screen) => WithPanelLock(() =>
+    {
+        var controller = new ModeControl(this);
+        return screen.HasValue ? controller.Apply(screen.Value) : controller.Read();
+    });
+
+    // Uploads a payload prepared by LcdMediaEncoder.PrepareUpload and leaves the panel in GIF mode.
+    internal static GifUploadResult Upload(LcdPayload payload, IProgress<(int Page, int Pages)> progress)
+    {
+        GifUpload.Validate(payload);
+        EnsureBusAvailable();
+        return WithPanelLock(() => ModeQuery.WithSession(transfer =>
+            new GifUpload(new SessionLink(transfer)).Run(payload, progress)));
+    }
+
+    private sealed class SessionLink(Func<byte[], bool, ModeQuery.Result> transfer) : IGifUploadLink
+    {
+        public byte[] Read(byte[] frame) => RequireReply(transfer(frame, true));
+
+        public void Write(byte[] frame)
+        {
+            int status = transfer(frame, false).WriteStatus;
+            if (status != 0)
+                throw new InvalidOperationException($"NVIDIA status {status}.");
+        }
+
+        public void CheckBus() => EnsureBusAvailable();
+        public void Wait(int milliseconds) => Thread.Sleep(milliseconds);
+    }
+
+    private static T WithPanelLock<T>(Func<T> operation)
     {
         using var bus = new Mutex(false, @"Local\AorusLcdManager.ModeControl");
         bool held;
@@ -22,11 +52,7 @@ internal sealed class WindowsPanel : IPanelTransport
         if (!held)
             throw new InvalidOperationException("Another AORUS LCD Manager operation is in progress.");
 
-        try
-        {
-            var controller = new ModeControl(this);
-            return screen.HasValue ? controller.Apply(screen.Value) : controller.Read();
-        }
+        try { return operation(); }
         finally { bus.ReleaseMutex(); }
     }
 

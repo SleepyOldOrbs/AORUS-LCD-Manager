@@ -3,6 +3,7 @@ namespace AorusLcdManager;
 internal enum Screen : byte
 {
     BuiltIn2 = 0x02,
+    UploadedAnimation = 0x06,
     OriginalLoop = 0x0B,
 }
 
@@ -26,7 +27,7 @@ internal sealed class ModeControl(IPanelTransport panel)
 
     internal Screen Apply(Screen target)
     {
-        if (target is not (Screen.OriginalLoop or Screen.BuiltIn2))
+        if (target is not (Screen.OriginalLoop or Screen.BuiltIn2 or Screen.UploadedAnimation))
             throw new ArgumentOutOfRangeException(nameof(target));
 
         if (Read() == target)
@@ -43,7 +44,7 @@ internal sealed class ModeControl(IPanelTransport panel)
     {
         byte[] reply = panel.ReadMode();
         if (reply.Length != 4 || reply[0] != 0xDE || reply[2] != 1 ||
-            (Screen)reply[1] is not (Screen.BuiltIn2 or Screen.OriginalLoop))
+            (Screen)reply[1] is not (Screen.BuiltIn2 or Screen.OriginalLoop or Screen.UploadedAnimation))
             throw new InvalidOperationException($"Unsupported starting screen or power state ({Convert.ToHexString(reply)}).");
 
         return (Screen)reply[1];

@@ -57,7 +57,31 @@ public partial class MainWindow : Window
             await AccessPanel(Screen.OriginalLoop);
         else if (BuiltInChoice.IsChecked == true)
             await AccessPanel(Screen.BuiltIn2);
+        else if (AnimationChoice.IsChecked == true)
+            await AccessPanel(Screen.UploadedAnimation);
     }
+
+    private void UploadFinished(object sender, bool succeeded)
+    {
+        if (succeeded)
+        {
+            FirmwareText.Text = "Legacy LCD firmware F1.2";
+            CurrentScreen.Text = Describe(Screen.UploadedAnimation);
+            StatusText.Text = "Animation uploaded. Screen confirmed by readback.";
+        }
+        else
+        {
+            CurrentScreen.Text = "Screen unconfirmed";
+            StatusText.Text = "Upload did not complete. See the Image preview tab.";
+        }
+    }
+
+    private static string Describe(Screen screen) => screen switch
+    {
+        Screen.OriginalLoop => "Original animation loop",
+        Screen.BuiltIn2 => "Built-in screen 2",
+        _ => "Uploaded animation",
+    };
 
     private async Task AccessPanel(Screen? screen)
     {
@@ -69,7 +93,7 @@ public partial class MainWindow : Window
         {
             Screen current = await Task.Run(() => panel.Access(screen));
             FirmwareText.Text = "Legacy LCD firmware F1.2";
-            CurrentScreen.Text = current == Screen.OriginalLoop ? "Original animation loop" : "Built-in screen 2";
+            CurrentScreen.Text = Describe(current);
             StatusText.Text = "Panel on. Screen confirmed by readback.";
         }
         catch (Exception error)
@@ -87,7 +111,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (busy)
+        if (busy || ImageTab.Uploading)
         {
             StatusText.Text = "Wait for the current LCD operation to finish.";
             e.Cancel = true;

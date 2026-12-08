@@ -49,6 +49,8 @@
                                  Checked="SelectionChanged" />
                     <RadioButton x:Name="BuiltInChoice" GroupName="Screen" Content="Built-in screen 2"
                                  Checked="SelectionChanged" />
+                    <RadioButton x:Name="AnimationChoice" GroupName="Screen" Content="Uploaded animation"
+                                 Checked="SelectionChanged" />
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button x:Name="ApplyButton" Content="Apply screen" IsEnabled="False" Click="ApplyClick"
                                 Background="#89DFC7" Foreground="#111A1C" FontWeight="SemiBold" />
@@ -62,7 +64,7 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="Image preview" Padding="16,6">
-                <local:ImagePreview />
+                <local:ImagePreview x:Name="ImageTab" UploadFinished="UploadFinished" />
             </TabItem>
             <TabItem Header="GPU telemetry" Padding="16,6">
                 <local:TelemetryView />

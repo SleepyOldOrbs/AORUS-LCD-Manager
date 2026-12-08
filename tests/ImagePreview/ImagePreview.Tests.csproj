@@ -10,5 +10,6 @@
     <Compile Include="../../src/AorusLcdManager/Rgb565.cs" Link="Rgb565.cs" />
     <Compile Include="../../src/AorusLcdManager/PreviewMedia.cs" Link="PreviewMedia.cs" />
     <Compile Include="../../src/AorusLcdManager/LcdMediaEncoder.cs" Link="LcdMediaEncoder.cs" />
+    <Compile Include="../../src/AorusLcdManager/GifUpload.cs" Link="GifUpload.cs" />
   </ItemGroup>
 </Project>

@@ -22,6 +22,17 @@ RejectBeforeSelection(new FakePanel(f12, [0xDE, 0x0B, 2, 0]), "panel off");
 RejectBeforeSelection(new FakePanel(f12, [0xD6, 0x0B, 1, 0]), "stale reply opcode");
 RejectBeforeSelection(new FakePanel(f12, [0xDE, 0x0B, 1]), "short reply");
 
+byte[] animation = [0xDE, 0x06, 1, 1];
+panel = new FakePanel(f12, animation);
+Require(new ModeControl(panel).Read() == Screen.UploadedAnimation, "read recognizes uploaded animation");
+panel = new FakePanel(f12, animation, original);
+Require(new ModeControl(panel).Apply(Screen.OriginalLoop) == Screen.OriginalLoop, "leave uploaded animation");
+Require(panel.Transfers.SequenceEqual(new[] { 0xD6, 0xDE, 0x0B, 0xDE }), "leave animation sequence");
+panel = new FakePanel(f12, builtIn, animation);
+Require(new ModeControl(panel).Apply(Screen.UploadedAnimation) == Screen.UploadedAnimation, "show uploaded animation");
+Require(panel.Transfers.SequenceEqual(new[] { 0xD6, 0xDE, 0x06, 0xDE }), "show animation sequence");
+RejectBeforeSelection(new FakePanel(f12, [0xDE, 0x04, 1, 0]), "static image mode is not a verified start");
+
 panel = new FakePanel(f12, original, original);
 MustFail(() => new ModeControl(panel).Apply(Screen.BuiltIn2), "verification mismatch");
 Require(panel.Transfers.SequenceEqual(new[] { 0xD6, 0xDE, 0x02, 0xDE }), "no automatic retry");
@@ -29,7 +40,7 @@ Require(panel.Transfers.SequenceEqual(new[] { 0xD6, 0xDE, 0x02, 0xDE }), "no aut
 panel = new FakePanel(f12, original) { FailSelection = true };
 MustFail(() => new ModeControl(panel).Apply(Screen.BuiltIn2), "selection failure");
 Require(panel.Transfers.SequenceEqual(new[] { 0xD6, 0xDE, 0x02 }), "no transfer after failed write");
-Console.WriteLine("All 11 offline mode-control scenarios passed.");
+Console.WriteLine("All 15 offline mode-control scenarios passed.");
 
 static void RejectBeforeSelection(FakePanel panel, string context)
 {

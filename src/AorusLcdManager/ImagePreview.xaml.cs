@@ -17,6 +17,10 @@ public partial class ImagePreview : UserControl
     private bool working;
     private string sourceName;
 
+    // Raised on the UI thread after an upload attempt; the argument is true when the panel confirmed it.
+    public event EventHandler<bool> UploadFinished;
+    internal bool Uploading { get; private set; }
+
     public ImagePreview()
     {
         InitializeComponent();
@@ -133,11 +137,76 @@ public partial class ImagePreview : UserControl
         finally { SetWorking(false); }
     }
 
+    private async void UploadClick(object sender, RoutedEventArgs e)
+    {
+        if (media == null || working) return;
+        var current = media;
+        double zoom = Zoom.Value, x = Horizontal.Value, y = Vertical.Value;
+        SetWorking(true);
+        ImageStatus.Text = "Preparing upload…";
+        LcdPayload payload;
+        try
+        {
+            payload = await Task.Run(() => LcdMediaEncoder.PrepareUpload(current, zoom, x, y));
+            GifUpload.Validate(payload);
+        }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException or ArgumentException)
+        {
+            ImageStatus.Text = $"Could not prepare the upload. {error.Message}";
+            SetWorking(false);
+            return;
+        }
+
+        string timing = payload.VisibleFrames == 1 ? "a still image"
+            : $"{payload.VisibleFrames} frames at {payload.DelayMs} ms" + (payload.ExactTiming ? "" : " (timing approximated)");
+        var answer = MessageBox.Show(Window.GetWindow(this),
+            $"Upload {timing} to the graphics card LCD?\n\n" +
+            $"{payload.Data.Length:N0} bytes in {payload.Pages:N0} pages.\n\n" +
+            "This permanently replaces the animation stored in the panel's inactive GIF bank and saves the panel's " +
+            "LCD settings. The panel then shows the upload in GIF mode.\n\n" +
+            "Keep the PC awake and leave OpenRGB stopped until the upload finishes. It cannot be cancelled once started.",
+            "Upload to LCD", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (answer != MessageBoxResult.OK)
+        {
+            ImageStatus.Text = "Upload cancelled. Nothing was sent to the panel.";
+            SetWorking(false);
+            return;
+        }
+
+        Uploading = true;
+        bool succeeded = false;
+        ImageStatus.Text = "Checking the panel…";
+        var progress = new Progress<(int Page, int Pages)>(p =>
+            ImageStatus.Text = $"Uploading page {p.Page:N0} of {p.Pages:N0}…");
+        try
+        {
+            GifUploadResult result = await Task.Run(() => WindowsPanel.Upload(payload, progress));
+            succeeded = true;
+            ImageStatus.Text = $"Uploaded {result.Pages:N0} pages · playing from GIF bank {result.Bank}";
+        }
+        catch (GifUploadException error) when (error.PanelMayExpectData)
+        {
+            ImageStatus.Text = $"{error.Message} The panel may still be waiting for image data. " +
+                "Send no other LCD commands until it restarts: put the PC to sleep and wake it.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException
+            or System.ComponentModel.Win32Exception or DllNotFoundException or EntryPointNotFoundException)
+        {
+            ImageStatus.Text = $"Upload not started or not confirmed. {error.Message}";
+        }
+        finally
+        {
+            Uploading = false;
+            SetWorking(false);
+            UploadFinished?.Invoke(this, succeeded);
+        }
+    }
+
     private void SetWorking(bool value)
     {
         working = value;
         OpenButton.IsEnabled = !value;
-        ExportButton.IsEnabled = CropControls.IsEnabled = !value && media != null;
+        ExportButton.IsEnabled = UploadButton.IsEnabled = CropControls.IsEnabled = !value && media != null;
         PlaybackButton.IsEnabled = !value;
         ScheduleFrame();
     }

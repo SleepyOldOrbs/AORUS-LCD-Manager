@@ -98,8 +98,8 @@ namespace AorusLcd.Diagnostics
 
         internal static int SelectScreen(byte mode)
         {
-            if (mode != 0x02 && mode != 0x0B)
-                throw new ArgumentException("Only the two verified modes can be selected.");
+            if (mode != 0x02 && mode != 0x06 && mode != 0x0B)
+                throw new ArgumentException("Only the three verified modes can be selected.");
             var frame = new byte[256];
             new byte[] { 0xE5, 0xCB, 0x55, 0xAC, 0x38, mode }.CopyTo(frame, 0);
             return Exchange(frame, false).WriteStatus;

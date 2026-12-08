@@ -6,34 +6,57 @@ using System.Text.Json;
 
 namespace AorusLcdManager;
 
-internal sealed record LcdPayload(byte[] Data, int FrameCount, int DelayMs, bool ExactTiming)
+// FrameCount counts every table entry, including a leading placeholder.
+internal sealed record LcdPayload(byte[] Data, int FrameCount, int DelayMs, bool ExactTiming, int LeadingFrames = 0)
 {
     internal int Pages => Data.Length / 256 + 1;
+    internal int VisibleFrames => FrameCount - LeadingFrames;
 }
 
 internal static class LcdMediaEncoder
 {
     private const int MaxFrames = 256;
     private const int TableEntrySize = 10;
+    private const int StillUploadDelayMs = 250;
 
-    internal static LcdPayload Prepare(PreviewMedia media, double zoom, double x, double y)
+    // Export format: raw RGB565 for a still image, RLE animation otherwise.
+    internal static LcdPayload Prepare(PreviewMedia media, double zoom, double x, double y) =>
+        Build(media, zoom, x, y, upload: false);
+
+    // F1.2 upload format. The panel resumes GIF playback at frame 1 after a screen selection, an upload
+    // finish or a loop wrap, so frame 0 is a copy of the first visible frame. A still image is stored as
+    // that placeholder plus one RLE frame, which the panel then holds.
+    internal static LcdPayload PrepareUpload(PreviewMedia media, double zoom, double x, double y) =>
+        Build(media, zoom, x, y, upload: true);
+
+    private static LcdPayload Build(PreviewMedia media, double zoom, double x, double y, bool upload)
     {
         bool animated = media.Frames.Count > 1;
+        int maxVisible = upload ? MaxFrames - 1 : MaxFrames;
+        if (media.Frames.Count > maxVisible)
+            throw new InvalidDataException($"Uploads support up to {maxVisible} frames.");
+
         int sourceDuration = media.Frames.Sum(frame => frame.DelayMs);
         int step = animated ? CommonDelay(media.Frames) : 0;
-        bool exact = !animated || sourceDuration / step <= MaxFrames;
-        int delay = exact ? step : Math.Clamp((int)Math.Round((double)sourceDuration / media.Frames.Count), 1, 255);
-        int count = animated && exact ? sourceDuration / step : media.Frames.Count;
+        bool exact = !animated || sourceDuration / step <= maxVisible;
+        int delay = !animated ? (upload ? StillUploadDelayMs : 0)
+            : exact ? step : Math.Clamp((int)Math.Round((double)sourceDuration / media.Frames.Count), 1, 255);
+        int visible = animated && exact ? sourceDuration / step : media.Frames.Count;
+        bool rle = animated || upload;
 
-        var frames = new List<(byte[] Pixels, int Copies)>(media.Frames.Count);
+        var frames = new List<(byte[] Pixels, int Copies)>(media.Frames.Count + 1);
         foreach (PreviewFrame frame in media.Frames)
         {
             var image = ImageRaster.Render(frame.Image, zoom, x, y);
             var pixels = new byte[ImageRaster.Width * ImageRaster.Height * 2];
             image.CopyPixels(pixels, ImageRaster.Width * 2, 0);
             int copies = animated && exact ? frame.DelayMs / step : 1;
-            frames.Add((animated ? EncodeRle(pixels) : pixels, copies));
+            frames.Add((rle ? EncodeRle(pixels) : pixels, copies));
         }
+        int leading = upload ? 1 : 0;
+        if (upload)
+            frames.Insert(0, (frames[0].Pixels, 1));
+        int count = visible + leading;
 
         int start = 2 + count * TableEntrySize;
         var data = new byte[start + frames.Sum(frame => frame.Pixels.Length * frame.Copies)];
@@ -49,12 +72,12 @@ internal static class LcdMediaEncoder
                 BinaryPrimitives.WriteUInt32LittleEndian(descriptor, (uint)(start - 1));
                 BinaryPrimitives.WriteUInt16LittleEndian(descriptor[4..], ImageRaster.Width);
                 BinaryPrimitives.WriteUInt16LittleEndian(descriptor[6..], ImageRaster.Height);
-                BinaryPrimitives.WriteUInt16LittleEndian(descriptor[8..], animated ? (ushort)3 : (ushort)1);
+                BinaryPrimitives.WriteUInt16LittleEndian(descriptor[8..], rle ? (ushort)3 : (ushort)1);
                 entry += TableEntrySize;
             }
         }
 
-        return new LcdPayload(data, count, delay, exact);
+        return new LcdPayload(data, count, delay, exact, leading);
     }
 
     internal static void SaveArchive(string path, LcdPayload payload)

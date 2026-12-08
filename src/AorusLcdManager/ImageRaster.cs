@@ -76,7 +76,6 @@ internal static class ImageRaster
 
         var raster = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
         raster.Render(drawing);
-        raster.Freeze();
-        return raster;
+        return Rgb565.Quantize(raster);
     }
 }

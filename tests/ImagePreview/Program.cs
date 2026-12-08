@@ -12,7 +12,8 @@ internal static class ImagePreviewTests
         BitmapSource tall = Bitmap(320, 680, (_, y) => y < 200 ? Red : Blue);
         BitmapSource left = ImageRaster.Render(wide, 1, 0, .5);
         BitmapSource right = ImageRaster.Render(wide, 1, 1, .5);
-        Check(left.PixelWidth == 320 && left.PixelHeight == 170, "panel dimensions");
+        Check(left.PixelWidth == 320 && left.PixelHeight == 170 && left.Format == PixelFormats.Bgr565,
+            "panel dimensions and format");
         Check(Pixel(left, 160, 85) == Red, "wide image left crop");
         Check(Pixel(right, 160, 85) == Blue, "wide image right crop");
         Check(Pixel(ImageRaster.Render(tall, 1, .5, 0), 160, 85) == Red, "portrait top crop");
@@ -36,7 +37,22 @@ internal static class ImagePreviewTests
         png.Position = 0;
         Check(PreviewMedia.Load(png).Frames[0].Image.PixelWidth == 320, "load PNG");
         CheckGif();
-        Console.WriteLine("Preview passed still-image and GIF compositing, timing and loop metadata checks.");
+        CheckPanelColor();
+        Console.WriteLine("Preview passed still-image, GIF and LCD colour checks.");
+    }
+
+    private static void CheckPanelColor()
+    {
+        BitmapSource pixels = Bitmap(5, 1, (x, _) => new[]
+        {
+            Colors.Red, Colors.Lime, Colors.Blue, Colors.White, Color.FromRgb(0xAB, 0xCE, 0x83),
+        }[x]);
+        BitmapSource quantized = Rgb565.Quantize(pixels);
+        var bytes = new byte[10];
+        quantized.CopyPixels(bytes, bytes.Length, 0);
+        Check(quantized.Format == PixelFormats.Bgr565 &&
+            bytes.AsSpan().SequenceEqual(Convert.FromHexString("00F8E0071F00FFFF70AE")), "RGB565 byte order and quantization");
+        Check(Pixel(quantized, 0, 0) == Red && Pixel(quantized, 2, 0) == Blue, "display the RGB565 pixels");
     }
 
     private static void CheckGif()

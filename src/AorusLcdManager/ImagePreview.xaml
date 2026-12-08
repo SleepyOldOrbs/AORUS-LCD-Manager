@@ -9,7 +9,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="320 × 170 panel preview" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="320 × 170 panel preview · RGB565" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock x:Name="FileDetails" Text="PNG, JPEG, BMP or GIF" Foreground="#B4C1CF" Margin="0,4,8,0" />
             </StackPanel>
             <Button x:Name="OpenButton" Grid.Column="1" Content="Open image…" Click="OpenClick"

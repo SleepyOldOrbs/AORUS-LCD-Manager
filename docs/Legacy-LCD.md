@@ -159,3 +159,15 @@ All five writes and three reads returned NVAPI status 0. The owner confirmed a v
 ### Desktop app confirmation, 8 December 2026
 
 The owner selected Built-in screen 2 in the WPF app and saw frame rate, TGP, GPU temperature and GPU clock on the physical panel. The app displayed Legacy LCD firmware F1.2, Built-in screen 2 and confirmation by mode readback. This establishes the screen layout and successful selection from the desktop app. The current app sends mode selections and status queries only. The source, freshness and accuracy of the displayed metric values were outside this check.
+
+## First telemetry frame on F1.2
+
+The signed F1.2 image's branch at 0x7EF4 copies all eight telemetry values from E3 into runtime memory before checking a byte at 0x20000052. When that byte is zero, the firmware sets it and invokes the same configuration loader used during startup. The loader brings the mode, flags, carousel and other settings into RAM from the configuration record already in memory. The portion of E3 examined ends at 0x7F58. The reload in that branch does not call the firmware's flash writer. [Upstream E3 encoder](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs) · [F1.4 parser observations](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/gif-firmware-analysis/reports/AP_Parser_Command_Catalog_64KB_Readback_Search_20260601.md)
+
+Emulated the F1.2 E3 branch from 0x7EF4 through 0x7F58 with its actual configuration loader. Synthetic power, FPS and clock values decoded as 131 W, 60 FPS and 1824 MHz. With the byte initially zero, the test's starting mode 0B changed to saved mode 02 and the temperature overlay flag changed from enabled to disabled. With the byte already one, the same E3 frame preserved the mode and flag while replacing the readings. This demonstrates a side effect even if the host sends no mode-selection or overlay-configuration frame.
+
+The live card's byte value and saved configuration are unknown. DF reports active overlay flags and interval, and DE reports active mode and power. Those readbacks alone cannot establish what E3 might reload, and E3 replaces the whole sample including FPS. A host-side GPU power or temperature query also cannot provide a current game's FPS. The LCD feed is therefore pending an approved test that can tolerate the first configuration reload and verify the resulting display. The GPU telemetry tab uses NVML and remains available without LCD traffic.
+
+## PC preview colour check
+
+The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.

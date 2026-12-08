@@ -340,6 +340,16 @@ The sequence suite checks the exact order and waits. It covers every write failu
 
 **First run, 8 December 2026, stopped by the guard.** The owner approved the trial. At 10:50:43 UTC the preflight returned D6 `12 01 02`, DE `0B 01 02` and D8 `01 01 01`. The selector guard stopped the run before any write, so the panel was not changed. Windows had not restarted since 6 December. The System log shows the PC sleeping (S3) from 10:30:10 to 10:39:16, which removes power from the card. The panel therefore restarted from its saved configuration. Selector 01 and D8 byte 2 = 01 match the predicted header-time save. **The prediction that it would start in GIF mode 06 was wrong:** it restored the original loop 0B. Saving the GIF header evidently does not store the active mode in the field the boot loader reads, or stores a different one. Sleep is therefore enough to reset the panel. The bank-1 plan has to be revised because the next upload would now go to bank 2.
 
+### Proposed GIF mode check of bank 1
+
+This check writes nothing to panel storage. After the S3 restart, the boot-time frame-0 offset was derived from bank 1 and the selector reads 01. Selecting GIF mode should therefore play bank 1's existing content with correct offsets, using the saved frame count of 2 from the trial-1 header. The check tests on hardware whether the RLE path, including its hardware-ID gate, draws at all. It also shows what bank 1 holds before any overwrite.
+
+[Invoke-GifModeCheck.ps1](../diagnostics/Invoke-GifModeCheck.ps1) requires D6 `12 01 02`, DE on in 02 or 0B, and D8 selector 01. It then sends E5 06 and confirms DE 06. The owner picks moving picture, still picture or blank/white/garbled within 25 seconds. It then sends one E5 back to the starting screen, confirms DE, and confirms the selector is unchanged. Any failure after selecting GIF mode still attempts that single restore. No save is sent, and the firmware sets its save flag only for F1, AA and the `AB CD EF` frame. [GifModeCheckTransport.cs](../diagnostics/GifModeCheckTransport.cs) accepts only D6, DE and D8 as reads and E5 02/06/0B as writes.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifModeCheck.ps1
+```
+
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.

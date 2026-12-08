@@ -365,6 +365,18 @@ The owner reported **a still picture** in GIF mode. The panel returned to the or
 
 A still picture fits the emulated playback with the saved frame count of 2. Frame 0 shows once, the counter then wraps to frame 1 and stays there. The observation does not show what was drawn or that the RLE decoder ran, because a frozen previous image would also look still. The owner added that GPU readings on the LCD kept changing during the check. The GIF-mode tick therefore kept running and redrawing its sensor widgets: 0x92C8 calls the widget selector at 0x2B88 before drawing each frame. No host sent E3 data during the check, so where those values came from is not established. Whether the background was newly decoded is still open. The red, green and blue payload of the bank-1 trial would answer that unambiguously. One consequence holds either way: on F1.2, a two-frame animation can be expected to show its first frame once and then hold the second. The trial-1 payload could not have alternated even with correct offsets.
 
+### Two-bank GIF trial
+
+**Why the panel restarted on the original loop.** The boot code at 0xC546 calls the configuration loader whenever the saved block is valid. The save routine at 0xB680 writes the live mode 0x2000001F into the block's first word. Codex's E3 emulation showed a panel at 0B switching to its saved mode on the first E3 frame. The DE 0B readings after power-up and after the sleep fit a panel that shows the original loop until a host sends sensor data. No host did, so the restart does not show what mode was saved. An E5 selection is still needed to view GIF mode after a restart.
+
+**Design.** With selector 01, the same three-frame red, green and blue payload is uploaded twice in one run. The first header routes to bank 2 and its finish selects 02. The second header routes to bank 1 and its finish selects 01. After the next panel restart the frame-0 offset is `2 + 10 × 3 = 32` for both banks, so the saved selector no longer matters, and no AA save is sent. Both banks' previous content is overwritten. Before the restart the offset still comes from bank 1's old table, so the observation at that point may show a wrong or frozen first frame. The run ends with an unsaved E5 back to the starting screen. After a sleep and wake, `Invoke-GifModeCheck.ps1 -RunApproved -AnyBank` views the result.
+
+[Invoke-GifTwoBankTrial.ps1](../diagnostics/Invoke-GifTwoBankTrial.ps1) dry-runs by default. Its transport, [GifTwoBankTrialTransport.cs](../diagnostics/GifTwoBankTrialTransport.cs), accepts only the queries, E5 02/06/0B and the four transfer frames by hash. It refuses AA and trial-1 frames. The interactive dialog, bus check and mutex are shared in [LcdTrialHost.psm1](../diagnostics/LcdTrialHost.psm1).
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTwoBankTrial.ps1
+```
+
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.

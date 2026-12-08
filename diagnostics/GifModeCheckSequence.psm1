@@ -3,7 +3,9 @@ function Invoke-GifModeCheckSequence {
     param(
         [Parameter(Mandatory)][scriptblock]$Exchange,
         [Parameter(Mandatory)][scriptblock]$Observe,
-        [scriptblock]$Wait = { param([int]$Milliseconds) Start-Sleep -Milliseconds $Milliseconds }
+        [scriptblock]$Wait = { param([int]$Milliseconds) Start-Sleep -Milliseconds $Milliseconds },
+        # Bank 1 only, unless both banks hold the same frame count (after the two-bank trial).
+        [byte[]]$AllowedSelectors = @(1)
     )
 
     function Send-Step([string]$Stage, [byte[]]$Frame, [switch]$Read) {
@@ -35,10 +37,10 @@ function Invoke-GifModeCheckSequence {
     if ($baseline[2] -ne 1 -or $baseline[1] -notin 0x02,0x0B) {
         throw 'The panel must start on in built-in screen 2 or the original loop.'
     }
-    # Since the last panel restart the frame-0 offset comes from bank 1, so only bank 1 is checked.
+    # The boot-time frame-0 offset comes from bank 1, so the other bank is checked only when requested.
     $bank = Send-Step StartingBank (New-CheckCommand 0xD8) -Read
-    if ($bank[1] -ne 1) {
-        throw 'GIF selector 01 is required for this check. Stopped before selecting a screen.'
+    if ($bank[1] -notin $AllowedSelectors) {
+        throw "GIF selector $($bank[1]) is not allowed for this check. Stopped before selecting a screen."
     }
 
     Send-Step SelectGif (New-CheckCommand 0xE5 0x06)

@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 # Compiles the transport and dry-runs the check without loading or calling NVIDIA's driver.
 & (Join-Path $PSScriptRoot '../diagnostics/Invoke-GifModeCheck.ps1')
 
+$script:allow = [byte[]](1)
 $stages = @('Firmware', 'StartingMode', 'StartingBank', 'SelectGif', 'VerifyGifMode',
     'Observe', 'Restore', 'VerifyRestore', 'VerifyBank')
 $reads = 'Firmware', 'StartingMode', 'StartingBank', 'VerifyGifMode', 'VerifyRestore', 'VerifyBank'
@@ -38,7 +39,10 @@ function Run-FakeCheck([string]$failStage, [string]$badReplyStage, [byte]$baseli
         if ($failStage -eq 'Observe') { throw 'Observation interrupted' }
         'Still picture'
     }
-    try { $result = Invoke-GifModeCheckSequence -Exchange $respond -Observe $observe -Wait {}; $failed = $false }
+    try {
+        $result = Invoke-GifModeCheckSequence -Exchange $respond -Observe $observe -Wait {} -AllowedSelectors $script:allow
+        $failed = $false
+    }
     catch { $failed = $true }
     [pscustomobject]@{ Calls = $calls.ToArray(); Failed = $failed; Result = $result }
 }
@@ -78,6 +82,11 @@ $wrongBank = Run-FakeCheck '' '' 0x0B 2
 if (!$wrongBank.Failed -or ($wrongBank.Calls -join ',') -ne 'Firmware,StartingMode,StartingBank') {
     throw 'Selector 02 must stop before any screen selection'
 }
+# After the two-bank trial, either selector may be allowed explicitly.
+$script:allow = [byte[]](1, 2)
+$either = Run-FakeCheck '' '' 0x0B 2 2
+if ($either.Failed -or $either.Result.GifBankSelector -ne 2) { throw 'Selector 02 was refused when both banks were allowed' }
+$script:allow = [byte[]](1)
 
 function Require-Rejection([byte[]]$Frame, [bool]$Read) {
     try { [AorusLcd.Diagnostics.ModeQuery]::CheckGifModeCheckFrame($Frame, $Read) }

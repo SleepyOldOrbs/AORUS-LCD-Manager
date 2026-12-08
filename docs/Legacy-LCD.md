@@ -76,3 +76,17 @@ The signed F1.2 application provides a second source for the animation header. U
 **Variable timing.** For the four-frame 40/120/200/40 ms example, Maheidem's GIF command chooses the first delay and would encode a 160 ms loop. AorusLcd's average gives a 400 ms loop with four equal holds. An offline conversion can preserve all four holds with a 40 ms interval and 1, 3, 5 and 1 copies of the respective frames. That costs ten encoded frame entries. Compare resulting payload sizes before choosing a timing policy, and preview the actual encoded schedule. No playback policy has been validated on the target panel. [Maheidem GIF command](https://github.com/Maheidem/gigabyte-gpu-lcd/blob/787a1ba21481882a98955389fd314a8864856771/src/gigabyte_lcd/cli.py) · [AorusLcd timing conversion](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/GifPayload.cs)
 
 **Content changes transfer size.** Two synthetic single-frame animations both contained 54,400 RGB565 pixels. The flat black animation occupied 20 bytes including its table and needed one transfer page under the reference encoder. Alternating black and white pixels occupied 108,816 bytes and needed 426 pages. Independently decoding the RLE records reproduced every input pixel in both cases. The table's final offset equalled the last payload byte in both. A short animation can therefore cost more panel storage and bus time than a longer flat-colour animation. A local preview can calculate actual encoded bytes and pages without opening the GPU.
+
+## Correlate a readback with a visible scene
+
+The exact-model PrivateGER driver also lists legacy selection values 07 for Chibi/time and 0A for Carousel. It documents no field identifying the current visible frame. In the signed F1.2 image, the routine at 0x18A4 reads the same mode byte returned by DE and skips that routine's dispatch table for values of eight or greater. This particular table cannot identify the 0B artwork. The package and base used for the inspection are recorded above. [PrivateGER reference](https://github.com/PrivateGER/Gigabyte-Aorus-LCD-Driver/blob/2864474bd21c142bf4135c7cd67b8bc72fd3e70e/docs/protocol-spec.md)
+
+Run the observer without arguments to compile its transport offline. For a separately authorized live observation session use:
+
+```powershell
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File diagnostics/Observe-LegacyScenes.ps1 -Capture
+```
+
+The window waits for Start before pausing OpenRGB. The administrator prompt is for service control only. Watch the physical GPU and click the corresponding scene while it is visible. Each scene button is available once. The console records the chosen label, UTC start and end of the exchange, NVAPI statuses and raw bytes. The observer checks the PCI match each time. On close it restores the OpenRGB service and desktop client if it paused them. Active capture expires after two minutes. The previous unclassified reply 0B/on is an expected observation; another unclassified state ends the session.
+
+Equal sampled mode bytes across different observed scenes would show that a constant mode can span those samples. Unequal valid replies would demonstrate that the reported mode changed between samples. Neither outcome proves that setting a mode restores the same artwork or playback position.

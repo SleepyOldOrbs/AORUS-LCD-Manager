@@ -1,0 +1,118 @@
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using AorusLcdManager;
+
+internal static class LibraryThumbnailTests
+{
+    public static void Run()
+    {
+        CheckStarters();
+        CheckFrameTiming();
+        CheckText();
+
+        string root = Path.Combine(Path.GetTempPath(), "aorus-thumbs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try { CheckFolderItems(root); }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private static void CheckStarters()
+    {
+        foreach (var item in LibraryCatalog.Starter())
+        {
+            var thumbnail = LibraryThumbnail.Build(item);
+            int frames = LibraryCatalog.Load(item).Frames.Count;
+            ImagePreviewTests.Check(thumbnail is { Partial: false, Animated: true }, "starter thumbnail animates: " + item.Name);
+            ImagePreviewTests.Check(thumbnail.Frames.Count == Math.Min(frames, LibraryThumbnail.MaxFrames),
+                "starter thumbnail frame count: " + item.Name);
+            ImagePreviewTests.Check(thumbnail.Frames.All(f => f.PixelWidth == 160 && f.PixelHeight == 85 && f.IsFrozen),
+                "starter thumbnail frames are frozen 160 x 85: " + item.Name);
+        }
+    }
+
+    private static void CheckFrameTiming()
+    {
+        // Stickman: 16 frames at 60 ms.
+        var stickman = LibraryThumbnail.Build(LibraryCatalog.Starter().Single(i => i.Name == "Stickman"));
+        ImagePreviewTests.Check(stickman.TotalMs == 16 * 60, "stickman loop length " + stickman.TotalMs);
+        ImagePreviewTests.Check(stickman.FrameAt(0) == 0 && stickman.FrameAt(59) == 0 && stickman.FrameAt(60) == 1,
+            "first frame boundary");
+        ImagePreviewTests.Check(stickman.FrameAt(959) == 15 && stickman.FrameAt(960) == 0, "loop wraps");
+        ImagePreviewTests.Check(stickman.FrameAt(960 * 5 + 125) == 2, "later loops");
+    }
+
+    private static void CheckText()
+    {
+        ImagePreviewTests.Check(LibraryText.FolderLine(new FolderScan(@"D:\GIFs", true, [Item("a.gif")])) ==
+            @"D:\GIFs  ·  1 file", "folder line, one file");
+        ImagePreviewTests.Check(LibraryText.FolderLine(new FolderScan(@"D:\GIFs", true, [Item("a.gif"), Item("b.gif"), Item("c.gif")])) ==
+            @"D:\GIFs  ·  3 files", "folder line, several files");
+        ImagePreviewTests.Check(LibraryText.NotFound(@"N:\Offline") == @"Folder not found or not readable: N:\Offline",
+            "folder not found wording");
+    }
+
+    private static LibraryItem Item(string name) => new(name, LibrarySource.Folder, name, null);
+
+    private static void CheckFolderItems(string folder)
+    {
+        WriteGif(Path.Combine(folder, "long.gif"), 70);
+        WriteGif(Path.Combine(folder, "too-many.gif"), 257);
+        var still = new PngBitmapEncoder();
+        still.Frames.Add(BitmapFrame.Create(Solid(Colors.Red)));
+        using (var file = File.Create(Path.Combine(folder, "still.png")))
+            still.Save(file);
+        File.WriteAllText(Path.Combine(folder, "text.gif"), "not a GIF");
+
+        var items = LibraryCatalog.ScanFolder(folder).Items.ToDictionary(i => i.Name);
+
+        var capped = LibraryThumbnail.Build(items["long.gif"]);
+        ImagePreviewTests.Check(capped is { Partial: false } && capped.Frames.Count == 64, "thumbnail capped at 64 frames");
+
+        ImagePreviewTests.Check(items["too-many.gif"].Error != null, "257-frame GIF is unusable");
+        var partial = LibraryThumbnail.Build(items["too-many.gif"]);
+        ImagePreviewTests.Check(partial is { Partial: true, Animated: false } && partial.Frames.Count == 1,
+            "unusable GIF shows its first frame");
+        ImagePreviewTests.Check(Centre(partial.Frames[0]) == Colors.Red, "partial thumbnail shows the image");
+
+        var picture = LibraryThumbnail.Build(items["still.png"]);
+        ImagePreviewTests.Check(picture is { Partial: false, Animated: false } && picture.FrameAt(12345) == 0,
+            "still image thumbnail");
+
+        ImagePreviewTests.Check(items["text.gif"].Error != null && LibraryThumbnail.Build(items["text.gif"]) == null,
+            "undecodable file has no thumbnail");
+    }
+
+    // Frame 0 red, then blue, so the first frame is recognisable.
+    private static void WriteGif(string path, int frames)
+    {
+        var encoder = new GifBitmapEncoder();
+        for (int i = 0; i < frames; i++)
+            encoder.Frames.Add(BitmapFrame.Create(Solid(i == 0 ? Colors.Red : Colors.Blue)));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+
+    private static BitmapSource Solid(Color color)
+    {
+        var pixels = new byte[16 * 16 * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = color.B;
+            pixels[i + 1] = color.G;
+            pixels[i + 2] = color.R;
+            pixels[i + 3] = 255;
+        }
+        var bitmap = BitmapSource.Create(16, 16, 96, 96, PixelFormats.Bgra32, null, pixels, 64);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static Color Centre(BitmapSource bitmap)
+    {
+        byte[] bgra = new byte[4];
+        new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0)
+            .CopyPixels(new System.Windows.Int32Rect(bitmap.PixelWidth / 2, bitmap.PixelHeight / 2, 1, 1), bgra, 4, 0);
+        return Color.FromArgb(bgra[3], bgra[2], bgra[1], bgra[0]);
+    }
+}

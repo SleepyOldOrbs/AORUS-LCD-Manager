@@ -16,6 +16,7 @@
     <Compile Include="../../src/AorusLcdManager/LibraryCatalog.cs" Link="LibraryCatalog.cs" />
     <Compile Include="../../src/AorusLcdManager/AppSettings.cs" Link="AppSettings.cs" />
     <Compile Include="../../src/AorusLcdManager/UploadCheck.cs" Link="UploadCheck.cs" />
+    <Compile Include="../../src/AorusLcdManager/LibraryThumbnail.cs" Link="LibraryThumbnail.cs" />
     <Compile Include="../../diagnostics/ModeQuery.cs" Link="ModeQuery.cs" />
   </ItemGroup>
   <ItemGroup>

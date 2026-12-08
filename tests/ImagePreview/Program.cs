@@ -48,6 +48,7 @@ internal static class ImagePreviewTests
         StarterSetTests.Run();
         LibraryTests.Run();
         UploadCheckTests.Run();
+        LibraryThumbnailTests.Run();
         Console.WriteLine("Preview, LCD payload, upload and feed checks passed.");
     }
 

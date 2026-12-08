@@ -24,6 +24,9 @@ public partial class ImagePreview : UserControl
     public event EventHandler<bool> UploadFinished;
     internal bool Uploading { get; private set; }
 
+    /// <summary>True while an import, export or upload runs; new media cannot be opened then.</summary>
+    internal bool Busy => working || Uploading;
+
     public ImagePreview()
     {
         InitializeComponent();
@@ -58,7 +61,13 @@ public partial class ImagePreview : UserControl
             await ImportAsync(paths[0]);
     }
 
-    private async Task ImportAsync(string path)
+    private Task ImportAsync(string path) => OpenAsync(() => File.OpenRead(path), Path.GetFileName(path));
+
+    /// <summary>
+    /// Loads media into the preview, resets the crop and starts the upload check. Used by Open image…, drag and drop
+    /// and the Library. Does nothing while an import, export or upload runs.
+    /// </summary>
+    internal async Task OpenAsync(Func<Stream> open, string displayName)
     {
         if (working) return;
         SetWorking(true);
@@ -67,7 +76,7 @@ public partial class ImagePreview : UserControl
         {
             PreviewMedia loaded = await Task.Run(() =>
             {
-                using var stream = File.OpenRead(path);
+                using var stream = open();
                 return PreviewMedia.Load(stream);
             });
 
@@ -77,11 +86,11 @@ public partial class ImagePreview : UserControl
             media = null;
             ResetCrop();
             media = loaded;
-            sourceName = Path.GetFileNameWithoutExtension(path);
+            sourceName = Path.GetFileNameWithoutExtension(displayName);
             index = completedRepeats = 0;
             finished = false;
             playing = loaded.Frames.Count > 1;
-            string details = $"{Path.GetFileName(path)}  ·  {first.PixelWidth} × {first.PixelHeight}";
+            string details = $"{displayName}  ·  {first.PixelWidth} × {first.PixelHeight}";
             FileDetails.Text = playing ? $"{details}  ·  {loaded.Frames.Count} frames" : details;
             DropHint.Visibility = Visibility.Collapsed;
             PlaybackButton.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;

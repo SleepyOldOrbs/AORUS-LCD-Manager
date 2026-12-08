@@ -168,6 +168,18 @@ Emulated the F1.2 E3 branch from 0x7EF4 through 0x7F58 with its actual configura
 
 The live card's byte value and saved configuration are unknown. DF reports active overlay flags and interval, and DE reports active mode and power. Those readbacks alone cannot establish what E3 might reload, and E3 replaces the whole sample including FPS. A host-side GPU power or temperature query also cannot provide a current game's FPS. The LCD feed is therefore pending an approved test that can tolerate the first configuration reload and verify the resulting display. The GPU telemetry tab uses NVML and remains available without LCD traffic.
 
+### Built-in screen 2 with unavailable FPS
+
+The F1.2 screen 02 renderer calls the widget selector at 0x2B88. The selector uses the FPS flag and value at 0x2D1C and the TGP flag and value at 0x2D40. In emulation with both widgets enabled, FPS 60 reached the FPS formatter. FPS zero skipped that formatter and advanced the rotation to TGP. TGP zero also skipped its formatter. These results apply to the screen 02 path. The test stops at the formatter boundaries and does not measure display timing or the pixels on the physical panel.
+
+The TGP formatter at 0x32E0 extracts the last three decimal digits of its input. Wire value 131 yielded digits `131` and value 1310 yielded `310`. A future feed should round NVML's power reading to whole watts within that display range. For screen 2, zero FPS is a candidate way to omit the widget until a frame-rate source is available. The first physical telemetry test can therefore use the real GPU temperature, graphics clock and power already available in the app. It must still account for the initial E3 settings reload. [Reference field layout and units](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/docs/PROTOCOL.md#4-live-sensor-feed---e3-sensorfeed)
+
+The emulator regression accepts a local copy of the exact signed F1.2 package documented above. It verifies both E3 initialization states, all eight decoded values, the zero-value skips and the TGP numeric conversion. It runs on file data only.
+
+```powershell
+uv run --isolated --no-project --with unicorn==2.1.4 python tests/Verify-F12Telemetry.py "C:\path\to\Gv_lcd_fw_update_N50_ICE_F1.2.exe"
+```
+
 ## PC preview colour check
 
 The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.

@@ -180,6 +180,45 @@ The emulator regression accepts a local copy of the exact signed F1.2 package do
 uv run --isolated --no-project --with unicorn==2.1.4 python tests/Verify-F12Telemetry.py "C:\path\to\Gv_lcd_fw_update_N50_ICE_F1.2.exe"
 ```
 
+### Plan: first live telemetry test (E3)
+
+**What the firmware does.**
+
+- The E3 handler at 0x7EF4 is the only code that writes the eight sensor fields, either directly or relative to 0x20000010. The readings seen in GIF mode during the earlier checks therefore did not come from a host feed. They are whatever the overlay draws from fields that have not received E3 since the last panel restart.
+- The first-feed flag at 0x20000052 is set only by E3. After every panel restart, including a sleep, the first E3 runs the configuration loader at 0x3770, which reloads mode, overlay flags, carousel, frame count, delay and the GIF selector from the saved block.
+- The last save was the F1 header of the app upload, before its finish switched the selector to 01. An E3 now would therefore restore selector 02 with the saved frame count of 9. Bank 2 holds the three-frame payload, so playback would run past its table.
+- DF, at 0x7CF4, only packs the active overlay flags and interval into its reply. It is a safe query to compare before and after.
+
+**E3 layout**, decoded at 0x7EF4–0x7F46 and covered by `Verify-F12Telemetry.py`: `E3 CB 55 AC 38`, then
+
+| Bytes | Field |
+| --- | --- |
+| 5 | Temperature, °C |
+| 6–7 | Graphics clock, MHz, big-endian |
+| 8 | GPU load, % |
+| 9–10 | Fan RPM, big-endian |
+| 11–12 | Memory clock, MHz, big-endian |
+| 13 | Memory load, % |
+| 14–15 | FPS, big-endian |
+| 16–17 | Board power, W, big-endian |
+
+The frame is zero-padded to 256 bytes. It is write-only.
+
+**Sequence**, on the verified GPU, address and port, with OpenRGB stopped and the app's mutex held:
+
+0. **No commands.** The owner reads the numbers currently shown over the uploaded animation and compares them with the app's GPU telemetry tab. This records what the overlay draws without a feed.
+1. **Preflight queries.** Require D6 `12 01 02`, DE on in mode 06, and D8 selector 01. Record DF. Any other state stops the test before any write.
+2. **AA save, then wait 2 s.** This aligns the saved block with the live state (mode 06, selector 01, nine frames, 250 ms, current overlay flags), so the first E3's reload changes nothing visible. Re-query DE, D8 and DF and require them unchanged.
+3. **One synthetic E3** with values chosen to be recognisable: 42 °C, 1234 MHz, 56 %, fan 789 RPM, 2345 MHz memory, 67 % memory load, FPS 0 and 123 W. FPS 0 omits that widget, per the emulation. Re-query DE, D8 and DF and require them unchanged. Otherwise stop with no further E3. The owner watches the overlay for 30 seconds and reports which of 42, 1234, 56 and 123 appear.
+4. **Live feed for 30 seconds.** Send one E3 per second from the app's existing NVML sample: temperature, graphics clock, load and power rounded to whole watts. Send 0 for fan, memory and FPS, because the app has no RPM or FPS source. The owner compares with the GPU telemetry tab. Then stop sending and re-query DE, D8 and DF.
+5. **Afterwards**, note whether the panel keeps the last values. No restore is needed: the screen and selector are unchanged by design.
+
+**Persistent effect to approve.** One AA save of the current live configuration. This is the uploaded numbers animation in GIF mode on bank 1, which is also what the panel would show after a restart once it receives a feed.
+
+**Abort conditions:** any non-zero driver status, a malformed reply, a bus conflict, or any change in DE, D8 or DF after AA or E3.
+
+**Not covered:** FPS (no source), fan RPM (NVML reports percent), stationary-value refresh policy, and a feed across a sleep. A feed in the app should stop when the app closes.
+
 ## PC preview colour check
 
 The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.

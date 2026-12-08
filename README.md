@@ -14,9 +14,11 @@ dotnet run --project src/AorusLcdManager -c Release
 
 The app checks for the exact PCI identity at startup through NVIDIA's adapter inventory. Choose **Read panel** to identify the firmware and screen. To change the screen, select one of the two entries and choose **Apply screen**. Apply rechecks the F1.2 signature and starting state. It sends a selection only when the target differs from the current screen, then reads the new mode back. An off panel, unexpected reply or unverified starting mode stops selection.
 
-Close the OpenRGB desktop app and stop its Windows service, if installed, before reading or applying a screen. This version checks for competing clients and leaves service control to Windows. Restart OpenRGB after panel operations. The app runs without GCC or a background service. The first build covers screen selection only. Media crop and preview, image and GIF transfer, and LCD telemetry are future milestones.
+Close the OpenRGB desktop app and stop its Windows service, if installed, before reading or applying a screen. This version checks for competing clients and leaves service control to Windows. Restart OpenRGB after panel operations. The app runs without GCC or a background service.
 
-The app's workflow can be tested offline with `dotnet run --project tests/ModeControl`. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
+On the **Image preview** tab, open or drop a PNG, JPEG or BMP up to 32 megapixels. Use zoom and position to crop to the 320 × 170 panel aspect ratio. JPEG orientation is applied before cropping, and transparent pixels show against black. **Reset crop** returns to the centered crop. The preview runs on the PC and can be used while OpenRGB is active. GIF previews, media transfer and LCD telemetry are future milestones.
+
+Run `dotnet run --project tests/ModeControl` and `dotnet run --project tests/ImagePreview` to verify the offline workflows. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
 
 ## Run the detector
 

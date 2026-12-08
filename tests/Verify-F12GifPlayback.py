@@ -17,6 +17,7 @@ PACKAGE_SHA256 = "7B08371C48FB7B5FDFD3ED17677720E0C5EF3561E1FF4D7002B276E70F5D0F
 GIF_BANK_2 = 0x01000000
 FRAME0_START = 0x20000487  # Written once at boot by 0x658C.
 TEAL, AMBER = 0x0312, 0x9200
+RED, GREEN, BLUE = 0xF800, 0x07E0, 0x001F
 
 # The 38-byte payload from diagnostics/Prepare-GifTrial.ps1, as sent in one zero-padded page.
 PAYLOAD = bytes([
@@ -27,14 +28,21 @@ PAYLOAD = bytes([
     0xFF, 0xFF, 0x00, 0x92, 0x81, 0xD4, 0x00, 0x92,
 ])
 
+# The 56-byte payload from diagnostics/Prepare-GifBank1Trial.ps1 for the planned bank-1 trial.
+BANK1_PAYLOAD = bytes.fromhex(
+    "03 00 27 00 00 00 40 01 aa 00 03 00 2f 00 00 00 40 01 aa 00 03 00 37 00 00 00 40 01 aa 00 03 00"
+    " ff ff 00 f8 81 d4 00 f8 ff ff e0 07 81 d4 e0 07 ff ff 1f 00 81 d4 1f 00"
+)
+
 # Helpers outside the decode path: SPI chip select, DMA wait, widget overlay, LCD RAM-write, delay.
 STUBS = {0xAEFC, 0xB0E4, 0xB394, 0x2B88, 0x9B44, 0xC30E}
 
 
 class Panel:
-    def __init__(self, image, bank1_frames):
+    def __init__(self, image, bank1_frames, selector=2, bank1=None):
         bank2 = PAYLOAD.ljust(256, b"\0").ljust(4096, b"\xff")
-        bank1 = struct.pack("<H", bank1_frames).ljust(4096, b"\xee")
+        if bank1 is None:
+            bank1 = struct.pack("<H", bank1_frames).ljust(4096, b"\xee")
         self.flash = {0: bank1, GIF_BANK_2: bank2}
         self.lcd = []
         self.reads = []
@@ -47,7 +55,7 @@ class Panel:
         cpu.mem_map(0xE0000000, 0x100000)
         # Value required by the RLE decoder's gate at 0xC3B0; the physical register is unread.
         cpu.mem_write(0x40080180, struct.pack("<I", 0x0376 << 16))
-        cpu.mem_write(0x20000029, b"\x02")  # GIF selector after the trial's finish
+        cpu.mem_write(0x20000029, bytes([selector]))  # 02 after trial 1's finish
         cpu.mem_write(0x2000001F, b"\x06")
         cpu.mem_write(0x20000026, b"\x06")
         cpu.hook_add(UC_HOOK_MEM_WRITE, self.on_lcd, begin=0x60000000, end=0x6000FFFF)
@@ -138,8 +146,22 @@ def main():
         assert reads[0] == (GIF_BANK_2 + 2, 20)
         assert reads[1][0] == GIF_BANK_2 + expected_start
 
+    # Planned bank-1 trial after a cold boot: the boot offset comes from the new bank-1 table.
+    # Frame 0 is shown once after entering GIF mode, then the counter wraps to frame 1.
+    page = BANK1_PAYLOAD.ljust(256, b"\0").ljust(4096, b"\xff")
+    panel = Panel(image, 3, selector=1, bank1=page)
+    panel.call(0x658C)
+    assert struct.unpack("<I", panel.cpu.mem_read(FRAME0_START, 4))[0] == 32
+    panel.cpu.mem_write(0x20000074, struct.pack("<H", 3))  # Frame count restored from the saved header.
+    shown = []
+    for _ in range(5):
+        pixels = Counter(panel.tick())
+        assert len(pixels) == 1 and sum(pixels.values()) == 54_400
+        shown.append(next(iter(pixels)))
+    assert shown == [RED, GREEN, BLUE, GREEN, BLUE], shown
+
     print("Verified bank-2 GIF frame 0 depends on bank 1's frame count; the trial payload decodes "
-          "to teal then amber only when that count is 2.")
+          "to teal then amber only when that count is 2; the bank-1 plan plays red once, then green and blue.")
 
 
 if __name__ == "__main__":

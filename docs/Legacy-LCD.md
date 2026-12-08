@@ -328,6 +328,16 @@ With the offset correct, the playback tick shows frame 0 once after entering GIF
 
 **Persistent effects to approve.** Bank 1's current content is overwritten. Saved settings become GIF mode, selector 01, 3 frames and 250 delay, so **the panel will boot into this test animation until a screen is chosen and saved again**. A later return to screen 2 needs E5 02 followed by AA, which is a separate approved step. Bank 2 keeps the trial-1 payload. The transport allowlist must gain the new frames and AA, and nothing else.
 
+**Offline build.** [Prepare-GifBank1Trial.ps1](../diagnostics/Prepare-GifBank1Trial.ps1) builds the frames. [GifBank1TrialSequence.psm1](../diagnostics/GifBank1TrialSequence.psm1) runs the sequence through an injected exchange, so it has no driver calls. It waits 2 seconds after AA before the next query, so a later screen change cannot race the asynchronous save. [Invoke-GifBank1Trial.ps1](../diagnostics/Invoke-GifBank1Trial.ps1) dry-runs both the trial and the post-boot check by default. The live trial needs `-RunApproved`, and the three post-boot queries need `-PostBootCheck`. It also refuses to run while AORUS LCD Manager is open. [GifBank1TrialTransport.cs](../diagnostics/GifBank1TrialTransport.cs) accepts only these frames: the three queries, E5 02/06/0B, a zero-padded AA, and the four transfer frames by SHA-256. Trial 1's header and page are refused. The trial-1 scripts are unchanged.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifBank1Trial.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifBank1TrialSequence.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifBank1TrialTransport.ps1
+```
+
+The sequence suite checks the exact order and waits. It covers every write failure and every invalid readback, and the selector-01 guard stopping before any write. It also covers restoration after a negative or interrupted observation, and a post-boot check limited to D6, DE and D8. The emulation regression now also plays the bank-1 payload after a simulated cold boot and checks red, green, blue, green, blue.
+
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.

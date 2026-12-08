@@ -350,6 +350,21 @@ This check writes nothing to panel storage. After the S3 restart, the boot-time 
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifModeCheck.ps1
 ```
 
+**Result, 8 December 2026.** The owner approved and ran the check at 10:56:17 UTC. Every NVAPI status was zero:
+
+| Stage | Reply |
+| --- | --- |
+| Firmware | D6 12 01 02 |
+| Starting mode | DE 0B 01 02 |
+| Starting bank | D8 01 01 01 |
+| Verify GIF mode after E5 06 | DE 06 01 01 |
+| Verify restore after E5 0B, about 8 s later | DE 0B 01 01 |
+| Verify bank | D8 01 01 01 |
+
+The owner reported **a still picture** in GIF mode. The panel returned to the original loop and the selector was unchanged. DE byte 3 changed from 02 to 01 on entering GIF mode and stayed 01 after the restore. Its meaning is still unknown.
+
+A still picture fits the emulated playback with the saved frame count of 2. Frame 0 shows once, the counter then wraps to frame 1 and stays there. The observation does not show what was drawn or that the RLE decoder ran, because a frozen previous image would also look still. One consequence holds either way: on F1.2, a two-frame animation can be expected to show its first frame once and then hold the second. The trial-1 payload could not have alternated even with correct offsets.
+
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.

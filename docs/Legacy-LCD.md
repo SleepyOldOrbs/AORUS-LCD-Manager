@@ -177,3 +177,28 @@ The 320 × 170 crop is composited over black and quantized to little-endian RGB5
 The app now exports an encoded payload and manifest using the same crop and RGB565 raster as the preview. The static descriptor matches the published 5080 trace. Animation entries record an inclusive end offset and use the legacy 15-bit count and high-bit RLE marker. Tests round-trip a flat and an alternating-colour frame, including their 32,767-pixel window boundary. In the desktop app, a four-frame 40/120/200/40 ms GIF exported as ten 40 ms frames. The resulting archive contained 236,268 payload bytes and reported 923 transfer pages. [5080 trace](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/analysis/sendimage-trace-report.md) · [Reference RLE and container](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/docs/PROTOCOL.md)
 
 The app exports media data to a local file. The manifest's page count includes final padding and does not establish panel capacity. The F1.2 mode 0B renderer reads the same static-image slot used by the published upload path. Uploading a static image to that slot could therefore replace the logo scene in the observed loop. Return to mode 0B alone would not restore the overwritten image. A first static upload needs the owner's consent to that consequence or a verified way to recover the existing slot contents.
+
+## Where a GIF upload lands on F1.2
+
+Host references use F1 destination 0 for GIFs. The signed F1.2 firmware initially uses that value as the physical upload base. At 0x7BC6 it checks the firmware field at 0x20000029, latched when the dispatcher starts. If that field is 01 and the destination was zero, it changes the base to 0x01000000. Otherwise the base stays zero. The built-in screen 2 renderer at 0x90F4 uses flash base zero. This makes a zero-base GIF upload unsafe for the built-in artwork. The alternate base is separate from the documented text and logo windows, though the full set of character artwork reads and the current contents of the alternate slot remain unverified. [Host GIF target](https://github.com/Maheidem/gigabyte-gpu-lcd/blob/787a1ba21481882a98955389fd314a8864856771/src/gigabyte_lcd/protocol.py)
+
+F1 also sets the pending-save byte at 0x2000004F before the first data frame. The main loop reaches the configuration serializer from its check at 0xC694. Thus omitting the explicit AA save command does not make the upload transient. Emulating the F1 branch confirmed the following results. Erase counts describe the firmware's calculation before the physical erase routine runs.
+
+| Payload profile | Sector selection | Physical base | Erase count |
+| --- | --- | --- | --- |
+| One-page GIF with firmware field 00 | 4 KiB | 0x00000000 | 1 |
+| One-page GIF with firmware field 01 | 4 KiB | 0x01000000 | 1 |
+| 426-page static image | 4 KiB | 0x01300000 | 27 |
+| 426-page static image | 64 KiB | 0x01300000 | 2 |
+
+### Read the GIF routing field before considering an upload
+
+The D8 branch at 0x7C84 writes D8 to reply byte 0 and copies the bytes at 0x20000029–0x2000002B into reply bytes 1–3. The first of these is the exact field tested by F1. Reproduction with synthetic SRAM returned D8 00 15 09, D8 01 15 09 and D8 02 15 09 without changing the source fields or setting the save flag. Bytes 2 and 3 are included in the raw record. [Related F1.4 parser findings](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/gif-firmware-analysis/reports/AP_Parser_Command_Catalog_64KB_Readback_Search_20260601.md)
+
+The proposed live diagnostic sends one zero-padded 256-byte frame beginning D8 CB 55 AC 38 on NVAPI port 1, address 0x61 at 400 kHz, then reads four bytes once after a successful write. The verified device and clear-bus checks apply. This diagnostic requires the owner's approval. A D8 reply with byte 1 equal to 01 would identify the alternate base for the current firmware state. Any other result leaves a GIF upload excluded from the live test. Even with 01, media-storage changes and the implicit settings save need separate approval.
+
+Reproduce the parser checks with the signed package as data, outside the app:
+
+```powershell
+uv run --isolated --no-project --with unicorn==2.1.4 tests/Verify-F12UploadRouting.py C:\path\to\Gv_lcd_fw_update_N50_ICE_F1.2.exe
+```

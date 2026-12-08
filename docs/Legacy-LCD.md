@@ -100,3 +100,14 @@ Equal sampled mode bytes across different observed scenes would show that a cons
 | Static logo | 08:21:24.988661 | 08:21:24.993077 | 0 / 0 | DE 0B 01 00 |
 
 Every observed scene reported the same mode and on-state. A DE query alone cannot distinguish these three scenes on this unit. The samples do not cover the transitions between scenes. Use the visible sequence as the local description for 0B on this F1.2 card. Its vendor name and the command sequence that would restore it remain unverified. The capture closed after the third query and the OpenRGB service and desktop client resumed.
+
+## Gigabyte Control Center's legacy screen selector
+
+Inspected the signed GCC 26.11.19.01 offline installer and its signed GBT_VGA_26.11.12.01.exe component from the [5080 MASTER ICE support page](https://www.aorus.com/us/graphics-cards/gv-n5080aorusm-ice-16gd/support/firmware). Used archive extraction and ILSpy 11.2 on the extracted managed assembly. Neither installer nor the assembly was executed. The VGA package SHA-256 was `3CEF009EC6977F2859203B80B0FD430811E77CB3BB98E20ECFEE40D94CFE26BE`; ucVga.dll was `BB181469DD6F662F30B08FB0BF6792A818F5F68640CB6A67083D75C75511E71D`. Only findings are committed.
+
+The bundled device database maps 10DE_1458_418C_2C02 to the exact MASTER ICE model (UiId string 20). The assembly contains both LcdControl and LcdControlEx. The earlier physical firmware response points to the legacy path for this unit.
+
+* **Reading the screen.** GvLcdApi.GetMode reads four bytes and subtracts one from the returned screen byte. It maps the resulting value 9 to UI index 7 for Carousel. Thus the measured 0B becomes UI index 10. LcdControl.LoadSetting accepts nonnegative values and passes the result through to ShowSetting. The inspected legacy DisplayMode enum and per-mode branches cover indices 0 through 7. There is no named index 10 or matching preview branch there.
+* **Changing the screen.** The selection handler calls SetMode as soon as the selection changes. Depending on the selection, it can also set overlays, templates or the carousel configuration. Apply calls Save on the normal non-text path. A UI selection and a persistent save are distinct operations.
+* **Restoring 0B.** SetMode's arithmetic would encode index 10 as 0B if called with that argument. That calculation supplies no evidence that the legacy selector offers index 10, that the panel treats it as a supported user selection, or that it reconstructs the observed sequence. Retain the raw value and power flag on discovery and defer screen changes from this baseline.
+* **Artwork.** The installer contains “HI AORUS” text and distinct animation and pet preview assets. The legacy UI chooses local assets for its preview. A matching text string or similar mascot cannot establish how the panel entered 0B. The documented Carousel path reads its playlist separately through GetLoop, and its normal readback code is 0A.

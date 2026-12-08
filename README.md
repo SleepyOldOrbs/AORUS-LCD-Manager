@@ -4,9 +4,32 @@ A standalone Windows LCD manager for the Gigabyte AORUS RTX 5080 MASTER ICE. The
 
 The project card answered the legacy firmware query at address `0x61` with `D6 12 01 02`, identifying LCD firmware **F1.2**. On that card, selecting mode `0x02` changed the visible screen. Selecting `0x0B` brought back the skateboard animation, “Hi Aorus,” and the logo. Other boards with the same PCI ID can use a different LCD protocol. [F1.2 research and hardware verification](docs/Legacy-LCD.md)
 
-## Run the Windows app
+This is an independent project. It is not made, endorsed or supported by Gigabyte, AORUS or NVIDIA.
 
-Requires Windows x64 and an NVIDIA driver. The single-file build includes the .NET Desktop Runtime. Publish it from the checkout with the .NET 10 SDK:
+## Supported hardware
+
+Only one configuration has been tested, on one physical card:
+
+| | |
+|---|---|
+| Card | Gigabyte AORUS GeForce RTX 5080 MASTER ICE (GV-N5080AORUSM-ICE-16GD) |
+| PCI identity | `10DE:2C02`, subsystem `1458:418C` |
+| LCD firmware | **F1.2**, legacy protocol, reply `D6 12 01 02` at address `0x61` |
+| OS | Windows 11 x64 with the NVIDIA driver |
+
+The app refuses any other PCI identity. Every panel operation first checks the F1.2 signature and stops on anything else. Gigabyte lists F1.2 through F1.5 for this card, and other firmware can use a different protocol. Other AORUS cards, including the RTX 5090 MASTER, are not supported. Supporting them would need its own evidence. The detector below reports what Windows sees without touching the panel.
+
+## Read this first
+
+- **Panel writes persist.** **Upload to LCD** permanently replaces the animation stored in one of the panel's two GIF banks and cannot be undone. Upload and the telemetry feed both save the panel's LCD settings. The built-in screens and the original loop are firmware modes and are not overwritten.
+- **Close OpenRGB first.** OpenRGB and this app use the same GPU bus, and an app-local lock cannot coordinate them. Close the OpenRGB desktop app and stop its Windows service, if installed, before reading or changing the panel. Do the same for any other lighting tool. **Check bus access** lists the known clients it finds.
+- **Don't interrupt an upload.** Keep the PC awake. After a failure, send no other LCD commands until the panel restarts. Sleeping and waking the PC is enough.
+- **No flashing, no bus scans.** The project never flashes firmware or probes unknown addresses. The scripts under `diagnostics/` send real panel commands and are kept as the evidence for each verified step. Read a script before running it.
+- **No warranty.** This software drives undocumented hardware through the NVIDIA driver. It is provided as is, and you use it at your own risk.
+
+## Build and run the Windows app
+
+Requires Windows x64 and an NVIDIA driver. Building needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). There are no third-party packages. The single-file build includes the .NET Desktop Runtime. Clone the repository and publish it from the checkout:
 
 ```powershell
 dotnet publish src/AorusLcdManager -c Release -p:PublishProfile=WindowsX64 -o artifacts/AorusLcdManager-Windows-x64
@@ -39,7 +62,25 @@ The **GPU telemetry** tab reads temperature, graphics clock, utilization and ins
 
 The feed then sends temperature, graphics clock, GPU load, memory clock, memory load and power. Power is shown in whole watts. It skips a second while another LCD operation, such as an upload, holds the panel, and stops on the first error or when the switch is turned off. [Telemetry findings](docs/Legacy-LCD.md#telemetry-test-result-8-december-2026) [NVIDIA monitoring interface](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
 
-Run `dotnet run --project tests/ModeControl` and `dotnet run --project tests/ImagePreview` to verify the offline workflows. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
+The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
+
+## Run the tests
+
+The offline tests need no card and send nothing to the panel. From the checkout:
+
+```powershell
+dotnet run --project tests/ModeControl
+```
+
+```powershell
+dotnet run --project tests/ImagePreview
+```
+
+```powershell
+Get-ChildItem tests\Test-*.ps1 | ForEach-Object { powershell.exe -NoProfile -ExecutionPolicy Bypass -File $_.FullName; if ($LASTEXITCODE) { throw "$($_.Name) failed" } }
+```
+
+The `tests/Verify-F12*.py` scripts check firmware behaviour by emulating the signed F1.2 image. They need Python 3 with [Unicorn](https://www.unicorn-engine.org/) (`pip install unicorn`) and Gigabyte's official `Gv_lcd_fw_update_N50_ICE_F1.2.exe`, which you download yourself. Each script checks the package's SHA-256 before using it. Pass the package path, for example `python tests/Verify-F12Telemetry.py C:\path\to\Gv_lcd_fw_update_N50_ICE_F1.2.exe`. This repository contains no Gigabyte executables or firmware.
 
 ## Run the detector
 
@@ -55,7 +96,7 @@ Media processing should decode and composite frames, crop to the chosen aspect r
 
 ## Hardware gate
 
-Keep the panel variant and firmware unknown until supported by evidence for this physical unit. Prefer an existing diagnostic log identifying the panel or a vendor-confirmed mapping for its board revision. If a command-based identification test becomes necessary, document the exact transaction, source and expected response, and obtain explicit user approval before sending it. An ambiguous response ends the test. Require a separate approved initial display-change test after identification. Firmware flashing and speculative bus scans are outside scope.
+These rules governed the work on this card and apply to any new board or firmware. Keep the panel variant and firmware unknown until supported by evidence for the physical unit. Prefer an existing diagnostic log identifying the panel or a vendor-confirmed mapping for its board revision. If a command-based identification test becomes necessary, document the exact transaction, source and expected response, and obtain explicit user approval before sending it. An ambiguous response ends the test. Require a separate approved initial display-change test after identification. Firmware flashing and speculative bus scans are outside scope.
 
 See [upstream findings and local validation](RESEARCH.md).
 

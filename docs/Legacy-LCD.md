@@ -299,6 +299,37 @@ Decompiled the GIF path of the signed GCC 26.11.19.01 VGA module (ucVga.dll, SHA
 
 The vendor app therefore has no workaround for the F1.2 frame-0 offset. Each alternate-bank upload on F1.2 would depend on bank 1's frame count in the same way, which fits the F1.3 release note about missing GIFs. The trial's only material differences from the vendor flow are the absent explicit save and Apply step. The trial's payload format agrees with it.
 
+### What the panel saves during a GIF upload
+
+Emulating the F1 header handler showed that it writes the new frame count and delay straight into the active fields at 0x20000074 and 0x20000028. It also sets the save flag at 0x2000004F. Two other paths set that flag: the explicit AA save, and a handler for a frame whose bytes 1–7 are `CB 55 AC 38 AB CD EF`. None of the reviewed hosts sends that frame. F2 finish flips the selector without setting the save flag. The boot-time configuration loader at 0x3770 restores mode, frame count, delay and the selector bytes 0x20000029–0x2000002B from the saved block.
+
+For trial 1 this means the save happened while the selector was still 01 and the mode was 06. The selector moved to 02 only afterwards, and the restore to screen 2 was not saved. **On the next cold boot the panel is expected to start in GIF mode with selector 01, playing bank 1's old content with a frame count of 2.** This is a prediction from emulation and has not been observed. Gigabyte's Apply button sends AA after uploads, which would also save the flipped selector.
+
+With the offset correct, the playback tick shows frame 0 once after entering GIF mode, then loops frames 1 to n−1. The frame counter wraps to 1, not 0. With a stale offset, the emulated tick stayed on a misplaced frame 0 for every tick tested.
+
+### Plan: bank-1 GIF trial with an explicit save and a cold boot
+
+**Condition.** No cold boot since trial 1, so the live selector is still 02. The preflight enforces this. If a shutdown has happened, the selector will read 01, the trial stops before any write, and the plan needs revising.
+
+**Payload.** 56 bytes in one page: three full-panel frames in pure red, green and blue (`F800`, `07E0`, `001F`) with RLE runs of 32,767 + 21,633 pixels and type 3. The F1 header targets address 0 with storage type 2, one page, three frames, delay 250, 4 KiB preparation and the template disabled. Emulated header routing with selector 02 gives address 0, which is bank 1.
+
+**Emulated expectation.** With the boot offset computed from the new bank 1, frames play red, then green and blue in a loop. Before a reboot the stale offset comes from bank 1's old count, so frame 0 is expected to be wrong or stuck.
+
+**Sequence**, with OpenRGB stopped, one exact NVAPI match and the app's mutex held:
+
+1. Preflight: D6 `12 01 02`, DE reporting on in mode 02 or 0B, D8 selector **02**. Any mismatch ends the run before a write.
+2. E5 06, then confirm DE 06.
+3. F2 01, F1 header, one page, F2 02, with the vendor waits already used in trial 1. Stop at the first transfer error.
+4. Confirm D8 selector **01** and DE 06.
+5. **AA save**, which is new to the trial. It persists mode 06, selector 01, three frames and delay 250. Without it the boot loader would restore selector 02 from the header-time save, and bank 2 would play with the offset taken from bank 1.
+6. Owner observes for up to 25 seconds. The expected result is a wrong or stuck first frame. Then select screen 2 once without saving, so the PC is usable until shutdown.
+7. Owner shuts the PC down fully, leaves it off for 15 seconds and powers on. A restart might not remove power from the card. During boot the owner watches for red, then green and blue alternating.
+8. After login, with OpenRGB stopped, send only the D6, DE and D8 queries and record DE 06 and D8 01.
+
+**Persistent effects to approve.** Bank 1's current content is overwritten. Saved settings become GIF mode, selector 01, 3 frames and 250 delay, so **the panel will boot into this test animation until a screen is chosen and saved again**. A later return to screen 2 needs E5 02 followed by AA, which is a separate approved step. Bank 2 keeps the trial-1 payload. The transport allowlist must gain the new frames and AA, and nothing else.
+
+**Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
+
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.
 
 ## OpenRGB coordination on Windows

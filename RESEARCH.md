@@ -18,7 +18,7 @@ The [protocol and encoding notes](https://github.com/CodeTorchAI/AorusLcd/blob/3
 
 ## Local evidence
 
-The project directory and mapped vault were accessible. The alternate UNC vault path did not resolve in this session. A Markdown search found no relevant project notes under the mapped vault. Windows display inventory returned an NVIDIA RTX 5080 with PCI device 2C02 and subsystem 418C1458, an AMD integrated adapter and a Microsoft remote display adapter. Only the NVIDIA board matches the target. Driver version 32.0.16.1088 is Windows display-driver metadata. LCD firmware and controller remain unknown. No upstream binary was run.
+Windows display inventory returned an NVIDIA RTX 5080 with PCI device 2C02 and subsystem 418C1458, an AMD integrated adapter and a Microsoft remote display adapter. Only the NVIDIA board matches the target. Driver version 32.0.16.1088 is Windows display-driver metadata. LCD firmware and controller remain unknown. No upstream binary was run.
 
 ## Passive identification follow-up, 7 December 2026
 

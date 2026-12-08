@@ -105,3 +105,7 @@ On the kickoff machine, Windows PowerShell blocks direct script-file execution u
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Detect-AorusLcd.ps1
 ```
+
+## Licence
+
+[MIT](LICENSE). Upstream projects are cited in [RESEARCH.md](RESEARCH.md) and [docs/Legacy-LCD.md](docs/Legacy-LCD.md) by link only. No upstream source code is included. Gigabyte, AORUS and NVIDIA names are used only to identify the hardware.

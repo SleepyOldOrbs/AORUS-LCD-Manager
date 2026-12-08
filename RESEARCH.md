@@ -58,3 +58,7 @@ Verified that the OpenRGB service was running again. Added the recorded F1.2 rep
 ## Mode, media and telemetry follow-up
 
 The [F1.2 investigation](docs/Legacy-LCD.md) records the verified signed package hashes, static evidence for mode and power fields, the limits of restoring screen state, upstream media behaviour, and local WPF and GPU telemetry measurements. The Windows inventory and both offline protocol suites remain independently runnable. No LCD traffic was issued during this follow-up.
+
+## Mode-query preflight, 8 December 2026
+
+The user approved one legacy DE mode query and a temporary OpenRGB pause. Windows inventory matched the target GPU and the offline mode tests passed. The project session lacks service stop/start rights. A Windows administrator consent prompt for a service-only helper closed with cancellation before the helper started. The OpenRGB service and desktop client stayed running. No LCD write or read was attempted; the query approval is unused.

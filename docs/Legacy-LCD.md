@@ -529,6 +529,16 @@ The owner then observed **1 → 2 → 3 → 4 cycling, each number for about 0.5
 
 One host-side approach follows from the firmware logic without changing firmware. Give every upload the same frame count, repeating frames where needed. After one upload to bank 1 and a cold boot, the boot-time offset would then suit both banks. This is untested and needs approved hardware steps.
 
+### Upload-time estimate
+
+The app's upload check estimates how long an upload will take:
+
+`FixedWaitMilliseconds 3500 + GifUpload.EraseWait(bytes) + pages × PageMilliseconds`
+
+The fixed part is the 2 s, 0.5 s and 0.5 s waits around the transfer plus 0.5 s for the queries and selection. `GifUpload.EraseWait` is the vendor erase time in step 4 above. `PageMilliseconds` is 7 ms per page, calibrated on the card as described below. The app also reports the actual elapsed time and byte count in the status line after each upload.
+
+Measured page time, 8 December 2026: the Library's Plasma animation, 266,724 bytes in 1,042 pages, uploaded in 21.8 s end to end through the app. The erase wait was 11.0 s and the fixed waits 3.5 s, leaving about 7 ms per 256-byte page. The stopwatch also includes the panel queries and task scheduling, so the figure is slightly conservative. The owner confirmed that the animation played.
+
 ## OpenRGB coordination on Windows
 
 OpenRGB revision 86938c5 registers the MASTER ICE GPU's RGB detector at address 0x75 on its Blackwell path and has a legacy registration at 0x71. Both use the same exact PCI identity. The Windows NVIDIA I²C path sets port 1, which is also the port used for the legacy LCD at 0x61. The upstream NVAPI implementation calls the driver directly. The named global SMBus mutex in OpenRGB is in the PawnIO implementation. The inspected NVAPI implementation and SDK packet definitions expose no cooperating lock for the LCD's multi-frame transactions. [Blackwell detector](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/Controllers/GigabyteRGBFusion2BlackwellGPUController/GigabyteRGBFusion2BlackwellGPUControllerDetect.cpp) · [NVAPI implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_nvapi.cpp) · [PawnIO implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_pawnio.cpp) · [SDK packet definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/NetworkProtocol.h)

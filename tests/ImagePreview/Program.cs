@@ -45,6 +45,10 @@ internal static class ImagePreviewTests
         CheckUploadPayloads();
         CheckUploadSequence();
         CheckFeed();
+        StarterSetTests.Run();
+        LibraryTests.Run();
+        UploadCheckTests.Run();
+        LibraryThumbnailTests.Run();
         Console.WriteLine("Preview, LCD payload, upload and feed checks passed.");
     }
 
@@ -483,7 +487,7 @@ internal static class ImagePreviewTests
         return Color.FromArgb(bgra[3], bgra[2], bgra[1], bgra[0]);
     }
 
-    private static void Check(bool condition, string name)
+    internal static void Check(bool condition, string name)
     {
         if (!condition) throw new Exception("Check failed: " + name);
     }

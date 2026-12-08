@@ -16,10 +16,17 @@ public partial class ImagePreview : UserControl
     private bool finished;
     private bool working;
     private string sourceName;
+    private int checkGeneration;
+    private bool checking;
+    private UploadEstimate estimate;
+    private string closeNote;
 
     // Raised on the UI thread after an upload attempt; the argument is true when the panel confirmed it.
     public event EventHandler<bool> UploadFinished;
     internal bool Uploading { get; private set; }
+
+    /// <summary>True while an import, export or upload runs; new media cannot be opened then.</summary>
+    internal bool Busy => working || Uploading;
 
     public ImagePreview()
     {
@@ -55,7 +62,13 @@ public partial class ImagePreview : UserControl
             await ImportAsync(paths[0]);
     }
 
-    private async Task ImportAsync(string path)
+    private Task ImportAsync(string path) => OpenAsync(() => File.OpenRead(path), Path.GetFileName(path));
+
+    /// <summary>
+    /// Loads media into the preview, resets the crop and starts the upload check. Used by Open image…, drag and drop
+    /// and the Library. Does nothing while an import, export or upload runs.
+    /// </summary>
+    internal async Task OpenAsync(Func<Stream> open, string displayName)
     {
         if (working) return;
         SetWorking(true);
@@ -64,7 +77,7 @@ public partial class ImagePreview : UserControl
         {
             PreviewMedia loaded = await Task.Run(() =>
             {
-                using var stream = File.OpenRead(path);
+                using var stream = open();
                 return PreviewMedia.Load(stream);
             });
 
@@ -74,20 +87,21 @@ public partial class ImagePreview : UserControl
             media = null;
             ResetCrop();
             media = loaded;
-            sourceName = Path.GetFileNameWithoutExtension(path);
+            sourceName = Path.GetFileNameWithoutExtension(displayName);
             index = completedRepeats = 0;
             finished = false;
             playing = loaded.Frames.Count > 1;
-            string details = $"{Path.GetFileName(path)}  ·  {first.PixelWidth} × {first.PixelHeight}";
+            string details = $"{displayName}  ·  {first.PixelWidth} × {first.PixelHeight}";
             FileDetails.Text = playing ? $"{details}  ·  {loaded.Frames.Count} frames" : details;
             DropHint.Visibility = Visibility.Collapsed;
             PlaybackButton.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
             PlaybackButton.Content = "Pause";
             ImageStatus.Text = playing ? "Preview uses the GIF’s frame delays" : "Preview on this PC";
+            StartUploadCheck(0);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or NotSupportedException or ArgumentException
-            or System.Runtime.InteropServices.COMException)
+            or InvalidOperationException or OverflowException or System.Runtime.InteropServices.COMException)
         {
             ImageStatus.Text = $"Could not open the image. {error.Message}";
         }
@@ -175,14 +189,26 @@ public partial class ImagePreview : UserControl
 
         Uploading = true;
         bool succeeded = false;
-        ImageStatus.Text = "Checking the panel…";
+        SetUploadStatus("Checking the panel…");
+        ShowUploadProgress(true);
         var progress = new Progress<(int Page, int Pages)>(p =>
-            ImageStatus.Text = $"Uploading page {p.Page:N0} of {p.Pages:N0}…");
+        {
+            SetUploadStatus($"Uploading page {p.Page:N0} of {p.Pages:N0}…");
+            if (p.Pages > 0)
+            {
+                UploadProgress.Maximum = p.Pages;
+                UploadProgress.Value = Math.Clamp(p.Page, 0, p.Pages);
+                UploadPercent.Text = $"{(int)(100L * UploadProgress.Value / p.Pages)}%";
+            }
+        });
         try
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             GifUploadResult result = await Task.Run(() => WindowsPanel.Upload(payload, progress));
+            clock.Stop();
             succeeded = true;
-            ImageStatus.Text = $"Uploaded {result.Pages:N0} pages · playing from GIF bank {result.Bank}";
+            ImageStatus.Text = $"Uploaded {result.Pages:N0} pages ({payload.Data.Length:N0} bytes) in " +
+                $"{clock.Elapsed.TotalSeconds:N1} s · playing from GIF bank {result.Bank}";
         }
         catch (GifUploadException error) when (error.PanelMayExpectData)
         {
@@ -197,18 +223,96 @@ public partial class ImagePreview : UserControl
         finally
         {
             Uploading = false;
+            closeNote = null;
+            ShowUploadProgress(false);
             SetWorking(false);
             UploadFinished?.Invoke(this, succeeded);
         }
     }
 
+    /// <summary>
+    /// Shows why the window did not close, in the upload's status line. The note stays after each progress update
+    /// until the upload ends.
+    /// </summary>
+    internal void ShowCloseBlocked(string message)
+    {
+        if (!Uploading || closeNote != null) return;
+        closeNote = message;
+        ImageStatus.Text = $"{ImageStatus.Text} {message}";
+        LiveRegion.Announce(ImageStatus);
+    }
+
+    private void SetUploadStatus(string text) => ImageStatus.Text = closeNote == null ? text : $"{text} {closeNote}";
+
+    // The progress card shows only while an upload runs; it starts empty until the first page is reported.
+    private void ShowUploadProgress(bool show)
+    {
+        UploadProgress.Value = 0;
+        UploadPercent.Text = "";
+        UploadProgress.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void SetWorking(bool value)
     {
         working = value;
-        OpenButton.IsEnabled = !value;
-        ExportButton.IsEnabled = UploadButton.IsEnabled = CropControls.IsEnabled = !value && media != null;
         PlaybackButton.IsEnabled = !value;
+        RefreshButtons();
         ScheduleFrame();
+    }
+
+    private void RefreshButtons()
+    {
+        OpenButton.IsEnabled = !working;
+        ExportButton.IsEnabled = CropControls.IsEnabled = !working && media != null;
+        UploadButton.IsEnabled = UploadCheck.CanUpload(working, media != null, checking, estimate);
+    }
+
+    // Estimates the upload for the current crop. Only the newest check may publish its result, so a slow
+    // earlier check can never enable or disable Upload for a crop that is no longer showing.
+    private async void StartUploadCheck(int delayMs)
+    {
+        int generation = ++checkGeneration;
+        var current = media;
+        double zoom = Zoom.Value, x = Horizontal.Value, y = Vertical.Value;
+        estimate = null;
+        checking = true;
+        CheckStrip.Tag = null;
+        CheckText.Text = "Checking upload size…";
+        RefreshButtons();
+
+        UploadEstimate result;
+        string failure = null;
+        try
+        {
+            result = await Task.Run(async () =>
+            {
+                if (delayMs > 0) await Task.Delay(delayMs);
+                return generation != Volatile.Read(ref checkGeneration) ? null : UploadCheck.Evaluate(current, zoom, x, y);
+            });
+        }
+        catch (Exception error)
+        {
+            // An unexpected failure of the check itself, not a verdict on the size.
+            failure = error.Message;
+            result = new UploadEstimate(false, error.Message, 0, 0, 0, 0, TimeSpan.Zero);
+        }
+        if (generation != checkGeneration || result == null) return;
+
+        estimate = result;
+        checking = false;
+        if (result.Fits)
+        {
+            string frames = result.VisibleFrames == 1 ? "still image" : $"{result.VisibleFrames} frames at {result.DelayMs} ms";
+            int seconds = Math.Max(1, (int)Math.Round(result.Duration.TotalSeconds));
+            CheckText.Text = $"Fits · {result.Bytes:N0} bytes · {frames} · about {seconds} s to upload";
+        }
+        else
+            CheckText.Text = failure != null
+                ? $"Could not check upload size: {failure}"
+                : $"Too large to upload: {result.Reason}";
+        CheckStrip.Tag = result.Fits ? "Fits" : "Problem";
+        LiveRegion.Announce(CheckText);
+        RefreshButtons();
     }
 
     private void ScheduleFrame()
@@ -256,7 +360,11 @@ public partial class ImagePreview : UserControl
         ScheduleFrame();
     }
 
-    private void CropChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => RenderCurrentFrame();
+    private void CropChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        RenderCurrentFrame();
+        if (media != null) StartUploadCheck(400);
+    }
 
     private void RenderCurrentFrame()
     {

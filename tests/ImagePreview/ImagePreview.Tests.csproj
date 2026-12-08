@@ -13,6 +13,13 @@
     <Compile Include="../../src/AorusLcdManager/GifUpload.cs" Link="GifUpload.cs" />
     <Compile Include="../../src/AorusLcdManager/LcdFeed.cs" Link="LcdFeed.cs" />
     <Compile Include="../../src/AorusLcdManager/NvidiaMonitor.cs" Link="NvidiaMonitor.cs" />
+    <Compile Include="../../src/AorusLcdManager/LibraryCatalog.cs" Link="LibraryCatalog.cs" />
+    <Compile Include="../../src/AorusLcdManager/AppSettings.cs" Link="AppSettings.cs" />
+    <Compile Include="../../src/AorusLcdManager/UploadCheck.cs" Link="UploadCheck.cs" />
+    <Compile Include="../../src/AorusLcdManager/LibraryThumbnail.cs" Link="LibraryThumbnail.cs" />
     <Compile Include="../../diagnostics/ModeQuery.cs" Link="ModeQuery.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../src/AorusLcdManager/Library/Starter/*.gif" LogicalName="Starter/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

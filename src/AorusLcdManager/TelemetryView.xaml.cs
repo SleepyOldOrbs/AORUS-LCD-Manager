@@ -92,6 +92,14 @@ public partial class TelemetryView : UserControl
 
     internal void StopFeed() => feed?.Cancel();
 
+    /// <summary>Shows why the window did not close after the feed's current status; it goes with the next update.</summary>
+    internal void ShowCloseBlocked(string message)
+    {
+        if (!FeedPreparing || FeedStatus.Text.EndsWith(message, StringComparison.Ordinal)) return;
+        FeedStatus.Text = $"{FeedStatus.Text} {message}";
+        LiveRegion.Announce(FeedStatus);
+    }
+
     // Set when the owner turns the switch off, so the readings are removed once the feed loop has ended.
     private bool hideWhenStopped;
 

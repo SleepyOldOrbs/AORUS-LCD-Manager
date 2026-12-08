@@ -10,4 +10,7 @@
   <ItemGroup>
     <Compile Include="../../diagnostics/ModeQuery.cs" Link="ModeQuery.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Library/Starter/*.gif" LogicalName="Starter/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

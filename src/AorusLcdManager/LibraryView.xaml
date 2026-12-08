@@ -1,0 +1,181 @@
+<UserControl x:Class="AorusLcdManager.LibraryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:AorusLcdManager"
+             Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI">
+    <UserControl.Resources>
+        <!-- Keyboard focus ring around a tile's thumbnail, like the hover ring. -->
+        <Style x:Key="TileFocusRing">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border Margin="-3,-3,-3,0" Height="108" VerticalAlignment="Top" BorderBrush="{StaticResource AccentStrongBrush}"
+                                BorderThickness="2" CornerRadius="10" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One library item: a 192 × 102 thumbnail (the panel's 320:170) and its name. -->
+        <Style x:Key="TileButton" TargetType="Button">
+            <Setter Property="Margin" Value="0,0,12,16" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource TileFocusRing}" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="300" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <StackPanel Background="Transparent" Width="192">
+                            <Grid Width="192" Height="102">
+                                <Border x:Name="Ring" Margin="-3" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2"
+                                        CornerRadius="10" Visibility="Hidden" />
+                                <Grid x:Name="Thumb">
+                                    <Border Background="{StaticResource WellBrush}" CornerRadius="8" />
+                                    <Image Source="{Binding Frame}" Stretch="Fill"
+                                           RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.Clip>
+                                            <RectangleGeometry Rect="0,0,192,102" RadiusX="8" RadiusY="8" />
+                                        </Image.Clip>
+                                    </Image>
+                                    <Border x:Name="Edge" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="8" />
+                                    <Grid x:Name="Placeholder" Visibility="Collapsed">
+                                        <Rectangle RadiusX="8" RadiusY="8" Fill="#161B22" Stroke="{StaticResource CardBorderBrush}"
+                                                   StrokeThickness="1" StrokeDashArray="4 3" />
+                                        <TextBlock Text="&#xEB9F;" FontFamily="{StaticResource Icons}" FontSize="24"
+                                                   Foreground="{StaticResource DisabledTextBrush}" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock x:Name="Warning" Text="&#xE7BA;" FontFamily="{StaticResource Icons}"
+                                           FontSize="13" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                           Margin="0,1,6,0" Visibility="Collapsed" />
+                                <TextBlock x:Name="Label" Text="{Binding Name}" FontSize="13" Foreground="{StaticResource TextBrush}"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="192" />
+                            </StackPanel>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding ShowPlaceholder}" Value="True">
+                                <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Edge" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Usable}" Value="False">
+                                <Setter TargetName="Thumb" Property="Opacity" Value="0.45" />
+                                <Setter TargetName="Warning" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TertiaryTextBrush}" />
+                                <Setter TargetName="Label" Property="MaxWidth" Value="173" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Label" Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="Tile">
+            <Button Style="{StaticResource TileButton}" Click="TileClick" IsEnabled="{Binding Usable}"
+                    ToolTipService.IsEnabled="{Binding HasError}"
+                    AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Error}">
+                <Button.ToolTip>
+                    <ToolTip Style="{StaticResource ThemeToolTip}"
+                             Content="{Binding PlacementTarget.DataContext.Error, RelativeSource={RelativeSource Self}}" />
+                </Button.ToolTip>
+            </Button>
+        </DataTemplate>
+
+        <ItemsPanelTemplate x:Key="TileGrid">
+            <WrapPanel />
+        </ItemsPanelTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <Border x:Name="StatusBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="{StaticResource WindowBrush}"
+                BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0,1,0,0" Padding="25,9,25,10">
+            <TextBlock x:Name="LibraryStatus" FontSize="13" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap"
+                       AutomationProperties.Name="Library status" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False" PreviewMouseWheel="ScrollerWheel">
+            <!-- 600 px wide as in the tab mockups; the right margin leaves room for the scroll bar. -->
+            <StackPanel Margin="25,24,8,28" Width="600" HorizontalAlignment="Left">
+                <TextBlock Text="Library" Style="{StaticResource ViewTitle}" Margin="0,0,0,16" />
+
+                <TextBlock Text="Starter animations" Style="{StaticResource SectionHeading}" />
+                <TextBlock Text="Made for this panel and included with the app. Choose one to open it in Image."
+                           FontSize="13" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                <ItemsControl x:Name="StarterTiles" Margin="0,18,-12,0" Focusable="False"
+                              ItemTemplate="{StaticResource Tile}" ItemsPanel="{StaticResource TileGrid}"
+                              AutomationProperties.Name="Starter animations" />
+
+                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,14,0,22" />
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="My GIFs" Style="{StaticResource SectionHeading}" />
+                        <StackPanel x:Name="FolderLine" Orientation="Horizontal" Margin="0,7,0,0" Visibility="Collapsed">
+                            <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="13"
+                                       Foreground="{StaticResource TertiaryTextBrush}" VerticalAlignment="Center" Margin="0,1,6,0" />
+                            <TextBlock x:Name="FolderText" FontSize="13" Foreground="{StaticResource SecondaryTextBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="250" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="FolderActions" Grid.Column="1" Orientation="Horizontal"
+                                VerticalAlignment="Top" Margin="0,2,0,0" Visibility="Collapsed">
+                        <Button Content="Add folder…" Tag="&#xE8F4;" Style="{StaticResource ActionButton}"
+                                Click="AddFolderClick" AutomationProperties.Name="Add folder…" />
+                        <Button x:Name="RefreshButton" Content="Refresh" Tag="&#xE72C;" Margin="8,0,0,0"
+                                Style="{StaticResource ActionButton}" Click="RefreshClick"
+                                AutomationProperties.Name="Refresh" />
+                        <Button Content="Open folder" Tag="&#xE8DA;" Margin="8,0,0,0"
+                                Style="{StaticResource ActionButton}" Click="OpenFolderClick"
+                                AutomationProperties.Name="Open folder" />
+                    </StackPanel>
+                </Grid>
+
+                <ItemsControl x:Name="FolderTiles" Margin="0,18,-12,0" Focusable="False"
+                              ItemTemplate="{StaticResource Tile}" ItemsPanel="{StaticResource TileGrid}"
+                              AutomationProperties.Name="My GIFs" />
+                <TextBlock x:Name="EmptyFolderText" Visibility="Collapsed" FontSize="13" Foreground="{StaticResource SecondaryTextBrush}"
+                           TextWrapping="Wrap" Margin="0,18,0,0"
+                           Text="No PNG, JPEG, BMP or GIF files in this folder yet. Save some there, then choose Refresh." />
+
+                <!-- No folder set, or the remembered folder is missing. -->
+                <Grid x:Name="PromptCard" Margin="0,14,0,0" Visibility="Collapsed">
+                    <Rectangle RadiusX="12" RadiusY="12" Fill="#171C23" Stroke="{StaticResource RaisedBorderBrush}" StrokeThickness="1"
+                               StrokeDashArray="6 4" />
+                    <StackPanel Margin="24,24,24,28" HorizontalAlignment="Center">
+                        <Grid Width="52" Height="52" HorizontalAlignment="Center">
+                            <Ellipse x:Name="PromptDisc" Fill="{StaticResource AccentSoftBrush}" />
+                            <TextBlock x:Name="PromptGlyph" Text="&#xE8F4;" FontFamily="{StaticResource Icons}"
+                                       FontSize="24" Foreground="{StaticResource AccentStrongBrush}" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock x:Name="PromptTitle" Text="Add a folder of your own GIFs" FontSize="16"
+                                   FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                        <TextBlock x:Name="PromptText" FontSize="13" Foreground="{StaticResource SecondaryTextBrush}" TextWrapping="Wrap"
+                                   TextAlignment="Center" Width="400" Margin="0,8,0,0"
+                                   Text="Choose one folder, such as where you save the GIFs you make. Its PNG, JPEG, BMP and GIF files show up here." />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                            <Button Content="Add folder…" Tag="&#xE8F4;" Style="{StaticResource PrimaryButton}"
+                                    Click="AddFolderClick" AutomationProperties.Name="Add folder…" />
+                            <Button x:Name="PromptRefresh" Content="Refresh" Tag="&#xE72C;" Margin="8,0,0,0"
+                                    Style="{StaticResource ActionButton}" MinHeight="36" Padding="16,8" FontSize="14"
+                                    Click="RefreshClick" Visibility="Collapsed" AutomationProperties.Name="Refresh" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

@@ -1,4 +1,7 @@
 using System.IO;
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AorusLcdManager;
@@ -38,7 +41,75 @@ internal static class ImagePreviewTests
         Check(PreviewMedia.Load(png).Frames[0].Image.PixelWidth == 320, "load PNG");
         CheckGif();
         CheckPanelColor();
-        Console.WriteLine("Preview passed still-image, GIF and LCD colour checks.");
+        CheckPayloads();
+        Console.WriteLine("Preview and LCD payload checks passed.");
+    }
+
+    private static void CheckPayloads()
+    {
+        BitmapSource flat = Bitmap(320, 170, (_, _) => Red);
+        flat.Freeze();
+        var still = new PreviewMedia([new PreviewFrame(flat, 0)], 0);
+        LcdPayload image = Task.Run(() => LcdMediaEncoder.Prepare(still, 1, .5, .5)).GetAwaiter().GetResult();
+        Check(image.Data.Length == 108812 && image.Pages == 426 &&
+            image.Data.AsSpan(0, 12).SequenceEqual(Convert.FromHexString("01000BA901004001AA000100")),
+            "static descriptor and transfer pages");
+        Check(image.Data.AsSpan(12, 2).SequenceEqual(Convert.FromHexString("00F8")), "static pixel order");
+        BitmapSource striped = Bitmap(320, 170, (x, _) => x % 2 == 0 ? Red : Blue);
+        striped.Freeze();
+        var gif = new PreviewMedia([new PreviewFrame(flat, 40), new PreviewFrame(striped, 120)], null);
+        LcdPayload animated = LcdMediaEncoder.Prepare(gif, 1, .5, .5);
+        Check(animated.FrameCount == 4 && animated.DelayMs == 40 && animated.ExactTiming, "preserve variable GIF timing");
+        Check(BinaryPrimitives.ReadUInt16LittleEndian(animated.Data) == 4 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(animated.Data.AsSpan(32)) == animated.Data.Length - 1,
+            "GIF table count and inclusive last end");
+        byte[] expanded = ExpandFrame(animated.Data, 1);
+        var stripedBytes = new byte[108800];
+        ImageRaster.Render(striped, 1, .5, .5).CopyPixels(stripedBytes, 640, 0);
+        Check(expanded.AsSpan().SequenceEqual(stripedBytes), "incompressible GIF frame round trip");
+        byte[] expandedFlat = ExpandFrame(animated.Data, 0);
+        Check(expandedFlat.AsSpan().SequenceEqual(image.Data.AsSpan(12)), "repeated-colour GIF frame round trip");
+        var longHolds = new PreviewMedia([new PreviewFrame(flat, 650_000), new PreviewFrame(striped, 1)], 0);
+        LcdPayload limited = LcdMediaEncoder.Prepare(longHolds, 1, .5, .5);
+        Check(limited.FrameCount == 2 && limited.DelayMs == 255 && !limited.ExactTiming, "bounded delay approximation");
+        using var stream = new MemoryStream();
+        LcdMediaEncoder.WriteArchive(stream, animated);
+        stream.Position = 0;
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var contents = archive.GetEntry("payload.bin").Open();
+        using var bytes = new MemoryStream();
+        contents.CopyTo(bytes);
+        using var manifest = JsonDocument.Parse(archive.GetEntry("manifest.json").Open());
+        Check(bytes.ToArray().AsSpan().SequenceEqual(animated.Data) &&
+            manifest.RootElement.GetProperty("frameDelayMs").GetInt32() == 40 &&
+            manifest.RootElement.GetProperty("transferPages").GetInt32() == animated.Pages,
+            "archive contains exact payload and timing");
+    }
+
+    private static byte[] ExpandFrame(byte[] payload, int index)
+    {
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        int first = index == 0 ? 2 + count * 10 : 1 + (int)BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(2 + (index - 1) * 10));
+        int last = (int)BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(2 + index * 10));
+        using var pixels = new MemoryStream();
+        while (first <= last)
+        {
+            uint token = BinaryPrimitives.ReadUInt16LittleEndian(payload.AsSpan(first));
+            first += 2;
+            if ((token & 0x8000) == 0)
+            {
+                int bytes = checked((int)token * 2);
+                pixels.Write(payload, first, bytes);
+                first += bytes;
+            }
+            else
+            {
+                for (int i = 0; i < (token & 0x7fff); i++) pixels.Write(payload, first, 2);
+                first += 2;
+            }
+        }
+        Check(first == last + 1, "RLE stream ends at table offset");
+        return pixels.ToArray();
     }
 
     private static void CheckPanelColor()

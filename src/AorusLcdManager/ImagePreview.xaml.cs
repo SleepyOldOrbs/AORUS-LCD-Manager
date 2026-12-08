@@ -14,7 +14,8 @@ public partial class ImagePreview : UserControl
     private int completedRepeats;
     private bool playing;
     private bool finished;
-    private bool importing;
+    private bool working;
+    private string sourceName;
 
     public ImagePreview()
     {
@@ -37,7 +38,7 @@ public partial class ImagePreview : UserControl
 
     private void ImageDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = !importing && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 }
+        e.Effects = !working && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 }
             ? DragDropEffects.Copy
             : DragDropEffects.None;
         e.Handled = true;
@@ -52,10 +53,8 @@ public partial class ImagePreview : UserControl
 
     private async Task ImportAsync(string path)
     {
-        if (importing) return;
-        importing = true;
-        OpenButton.IsEnabled = false;
-        playback.Stop();
+        if (working) return;
+        SetWorking(true);
         ImageStatus.Text = "Opening image…";
         try
         {
@@ -71,13 +70,13 @@ public partial class ImagePreview : UserControl
             media = null;
             ResetCrop();
             media = loaded;
+            sourceName = Path.GetFileNameWithoutExtension(path);
             index = completedRepeats = 0;
             finished = false;
             playing = loaded.Frames.Count > 1;
             string details = $"{Path.GetFileName(path)}  ·  {first.PixelWidth} × {first.PixelHeight}";
             FileDetails.Text = playing ? $"{details}  ·  {loaded.Frames.Count} frames" : details;
             DropHint.Visibility = Visibility.Collapsed;
-            CropControls.IsEnabled = true;
             PlaybackButton.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
             PlaybackButton.Content = "Pause";
             ImageStatus.Text = playing ? "Preview uses the GIF’s frame delays" : "Preview on this PC";
@@ -90,16 +89,63 @@ public partial class ImagePreview : UserControl
         }
         finally
         {
-            importing = false;
-            OpenButton.IsEnabled = true;
-            ScheduleFrame();
+            SetWorking(false);
         }
+    }
+
+    private async void ExportClick(object sender, RoutedEventArgs e)
+    {
+        if (media == null || working) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export LCD media payload",
+            Filter = "LCD payload archive (*.zip)|*.zip",
+            FileName = sourceName + "-LCD",
+            AddExtension = true,
+            DefaultExt = ".zip",
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+            return;
+
+        var current = media;
+        string path = dialog.FileName;
+        double zoom = Zoom.Value, x = Horizontal.Value, y = Vertical.Value;
+        SetWorking(true);
+        ImageStatus.Text = "Preparing payload…";
+        try
+        {
+            LcdPayload payload = await Task.Run(() =>
+            {
+                var prepared = LcdMediaEncoder.Prepare(current, zoom, x, y);
+                LcdMediaEncoder.SaveArchive(path, prepared);
+                return prepared;
+            });
+            string timing = payload.DelayMs == 0 ? "" :
+                $" · {payload.FrameCount} frames at {payload.DelayMs} ms" +
+                (payload.ExactTiming ? "" : " (timing approximated)");
+            ImageStatus.Text = $"Exported {payload.Data.Length:N0} bytes · {payload.Pages:N0} pages{timing}";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or ArgumentException or InvalidOperationException)
+        {
+            ImageStatus.Text = $"Could not export the payload. {error.Message}";
+        }
+        finally { SetWorking(false); }
+    }
+
+    private void SetWorking(bool value)
+    {
+        working = value;
+        OpenButton.IsEnabled = !value;
+        ExportButton.IsEnabled = CropControls.IsEnabled = !value && media != null;
+        PlaybackButton.IsEnabled = !value;
+        ScheduleFrame();
     }
 
     private void ScheduleFrame()
     {
         playback.Stop();
-        if (!playing || importing || !IsVisible) return;
+        if (!playing || working || !IsVisible) return;
 
         playback.Interval = TimeSpan.FromMilliseconds(media.Frames[index].DelayMs);
         playback.Start();

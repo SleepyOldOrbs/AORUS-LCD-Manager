@@ -171,3 +171,9 @@ The live card's byte value and saved configuration are unknown. DF reports activ
 ## PC preview colour check
 
 The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.
+
+### Offline media payload export
+
+The app now exports an encoded payload and manifest using the same crop and RGB565 raster as the preview. The static descriptor matches the published 5080 trace. Animation entries record an inclusive end offset and use the legacy 15-bit count and high-bit RLE marker. Tests round-trip a flat and an alternating-colour frame, including their 32,767-pixel window boundary. In the desktop app, a four-frame 40/120/200/40 ms GIF exported as ten 40 ms frames. The resulting archive contained 236,268 payload bytes and reported 923 transfer pages. [5080 trace](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/analysis/sendimage-trace-report.md) · [Reference RLE and container](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/docs/PROTOCOL.md)
+
+The app exports media data to a local file. The manifest's page count includes final padding and does not establish panel capacity. The F1.2 mode 0B renderer reads the same static-image slot used by the published upload path. Uploading a static image to that slot could therefore replace the logo scene in the observed loop. Return to mode 0B alone would not restore the overwritten image. A first static upload needs the owner's consent to that consequence or a verified way to recover the existing slot contents.

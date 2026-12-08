@@ -6,7 +6,13 @@ The project card answered the legacy firmware query at address `0x61` with `D6 1
 
 ## Run the Windows app
 
-Requires Windows x64, an NVIDIA driver and the .NET 10 Desktop Runtime. From the checkout with the .NET 10 SDK installed:
+Requires Windows x64 and an NVIDIA driver. The single-file build includes the .NET Desktop Runtime. Publish it from the checkout with the .NET 10 SDK:
+
+```powershell
+dotnet publish src/AorusLcdManager -c Release -p:PublishProfile=WindowsX64 -o artifacts/AorusLcdManager-Windows-x64
+```
+
+Run `artifacts/AorusLcdManager-Windows-x64/AorusLcdManager.exe` directly. For development on a machine with the desktop runtime installed:
 
 ```powershell
 dotnet run --project src/AorusLcdManager -c Release

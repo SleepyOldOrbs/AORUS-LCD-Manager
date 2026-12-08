@@ -104,6 +104,23 @@ internal static class ImagePreviewTests
         var changedByFeed = new FeedLink(0xFF, 4) { ChangeOn = 0xE3 };
         string kept = LcdFeed.Prepare(changedByFeed);
         MustFail<LcdFeedException>(() => LcdFeed.SendFirst(changedByFeed, kept, sample), "state changed by the first reading");
+        // Removing the readings: every widget off, confirmed by DF, then saved and confirmed again.
+        var hide = new FeedLink(LcdFeed.Widgets, 4);
+        LcdFeed.HideReadings(hide);
+        Check(string.Join(",", hide.Log) ==
+            "R:D6,R:DE,R:D8,R:DF,W:E1,R:DF,R:DE,R:D8,R:DF,W:AA,T:2000,R:DE,R:D8,R:DF", "hide order " + string.Join(",", hide.Log));
+        byte[] off = hide.Frames.Single(f => f[0] == 0xE1);
+        Check(off.Skip(5).Take(8).All(b => b == 0) && off[13] == 4 && off.Skip(14).All(b => b == 0), "hide clears every widget and keeps the interval");
+        var alreadyHidden = new FeedLink(0, 4);
+        LcdFeed.HideReadings(alreadyHidden);
+        Check(!alreadyHidden.Log.Contains("W:E1") && alreadyHidden.Log.Contains("W:AA"), "already hidden is still saved");
+        var hideIgnored = new FeedLink(LcdFeed.Widgets, 4) { IgnoreWidgets = true };
+        MustFail<LcdFeedException>(() => LcdFeed.HideReadings(hideIgnored), "unconfirmed hide");
+        Check(!hideIgnored.Log.Contains("W:AA"), "no save when the hide is unconfirmed");
+        var hideOff = new FeedLink(LcdFeed.Widgets, 4) { Power = 2 };
+        MustFail<LcdFeedException>(() => LcdFeed.HideReadings(hideOff), "hide with the panel off");
+        Check(!hideOff.Log.Any(entry => entry.StartsWith("W:")), "hide refused before any write");
+
         var failing = new FeedLink(0xFF, 4) { FailOn = 0xE3 };
         kept = LcdFeed.Prepare(failing);
         MustFail<InvalidOperationException>(() => LcdFeed.Send(failing, sample), "write failure");

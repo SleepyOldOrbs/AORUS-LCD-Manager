@@ -30,6 +30,16 @@ internal sealed class WindowsPanel : IPanelTransport
         return WithPanelLock(() => ModeQuery.WithSession(transfer => LcdFeed.Prepare(new SessionLink(transfer))));
     }
 
+    internal static void HideReadings()
+    {
+        EnsureBusAvailable();
+        WithPanelLock(() => ModeQuery.WithSession(transfer =>
+        {
+            LcdFeed.HideReadings(new SessionLink(transfer));
+            return true;
+        }));
+    }
+
     internal static void SendFirstFeed(string state, GpuSample sample) => WithPanelLock(() => ModeQuery.WithSession(transfer =>
     {
         LcdFeed.SendFirst(new SessionLink(transfer), state, sample);

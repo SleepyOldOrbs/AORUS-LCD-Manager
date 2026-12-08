@@ -92,12 +92,21 @@ public partial class TelemetryView : UserControl
 
     internal void StopFeed() => feed?.Cancel();
 
+    // Set when the owner turns the switch off, so the readings are removed once the feed loop has ended.
+    private bool hideWhenStopped;
+
     private async void FeedToggled(object sender, RoutedEventArgs e)
     {
         if (changingSwitch) return;
         if (FeedSwitch.IsChecked != true)
         {
-            feed?.Cancel();
+            if (feed == null)
+                await HideReadingsAsync();
+            else
+            {
+                hideWhenStopped = true;
+                feed.Cancel();
+            }
             return;
         }
         if (feed != null) return;
@@ -105,8 +114,9 @@ public partial class TelemetryView : UserControl
         var session = new CancellationTokenSource();
         feed = session;
         CancellationToken token = session.Token;
+        hideWhenStopped = false;
         FeedPreparing = true;
-        FeedSwitch.IsEnabled = false;
+        FeedSwitch.IsEnabled = HideButton.IsEnabled = false;
         FeedStatus.Text = "Preparing the LCD…";
         try
         {
@@ -148,8 +158,42 @@ public partial class TelemetryView : UserControl
             session.Dispose();
             changingSwitch = true;
             FeedSwitch.IsChecked = false;
-            FeedSwitch.IsEnabled = true;
+            FeedSwitch.IsEnabled = HideButton.IsEnabled = true;
             changingSwitch = false;
+        }
+
+        if (hideWhenStopped)
+        {
+            hideWhenStopped = false;
+            await HideReadingsAsync();
+        }
+    }
+
+    private async void HideClick(object sender, RoutedEventArgs e)
+    {
+        if (feed == null)
+            await HideReadingsAsync();
+    }
+
+    private async Task HideReadingsAsync()
+    {
+        FeedPreparing = true;
+        FeedSwitch.IsEnabled = HideButton.IsEnabled = false;
+        FeedStatus.Text = "Removing readings from the LCD…";
+        try
+        {
+            await Task.Run(WindowsPanel.HideReadings);
+            FeedStatus.Text = "Readings removed from the LCD and saved.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or DllNotFoundException
+            or EntryPointNotFoundException or System.ComponentModel.Win32Exception)
+        {
+            FeedStatus.Text = $"Could not remove the readings. {error.Message}";
+        }
+        finally
+        {
+            FeedPreparing = false;
+            FeedSwitch.IsEnabled = HideButton.IsEnabled = true;
         }
     }
 }

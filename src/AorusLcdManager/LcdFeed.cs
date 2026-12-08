@@ -13,7 +13,13 @@ internal static class LcdFeed
     private const byte DefaultIntervalSeconds = 4;
 
     // Prepares the panel and returns its state, which must stay unchanged while the feed runs.
-    internal static string Prepare(IPanelLink link)
+    internal static string Prepare(IPanelLink link) => SelectAndSave(link, Widgets);
+
+    // Turns every reading widget off and saves that, so the panel draws no readings, even after a restart.
+    // With all flags clear the widget selector at 0x2B88 empties its buffer and returns (0x2C56).
+    internal static void HideReadings(IPanelLink link) => SelectAndSave(link, 0);
+
+    private static string SelectAndSave(IPanelLink link, byte widgets)
     {
         byte[] firmware = Query(link, 0xD6);
         if (!firmware.AsSpan().SequenceEqual(new byte[] { 0xD6, 0x12, 0x01, 0x02 }))
@@ -27,12 +33,12 @@ internal static class LcdFeed
             throw new LcdFeedException($"Unexpected GIF bank selector {selector}.");
 
         byte[] overlay = Query(link, 0xDF);
-        if (overlay[1] != Widgets)
+        if (overlay[1] != widgets)
         {
             byte interval = overlay[2] is >= 1 and <= 60 ? overlay[2] : DefaultIntervalSeconds;
-            Write(link, WidgetFrame(Widgets, interval));
+            Write(link, WidgetFrame(widgets, interval));
             byte[] applied = Query(link, 0xDF);
-            if (applied[1] != Widgets || applied[2] != interval)
+            if (applied[1] != widgets || applied[2] != interval)
                 throw new LcdFeedException($"The panel did not confirm the widget selection ({Convert.ToHexString(applied)}).");
         }
 

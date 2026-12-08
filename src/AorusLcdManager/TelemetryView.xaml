@@ -61,11 +61,16 @@
         <Border Background="#1D242D" BorderBrush="#303A46" BorderThickness="1" CornerRadius="10"
                 Padding="19,13" Margin="0,16,0,0">
             <StackPanel>
-                <CheckBox x:Name="FeedSwitch" Content="Show these readings on the LCD" FontSize="15"
-                          Foreground="#EDF2F6" Checked="FeedToggled" Unchecked="FeedToggled" />
+                <DockPanel>
+                    <Button x:Name="HideButton" DockPanel.Dock="Right" Content="Remove readings from LCD"
+                            Click="HideClick" Padding="12,5" MinHeight="0" FontSize="13" />
+                    <CheckBox x:Name="FeedSwitch" Content="Show these readings on the LCD" FontSize="15"
+                              VerticalAlignment="Center" Foreground="#EDF2F6"
+                              Checked="FeedToggled" Unchecked="FeedToggled" />
+                </DockPanel>
                 <TextBlock x:Name="FeedStatus" Foreground="#B4C1CF" Margin="0,6,0,0" FontSize="13"
                            AutomationProperties.LiveSetting="Polite"
-                           Text="Sends temperature, clocks, loads and power once a second while the app is open. The fan and FPS widgets are turned off because the driver does not report them. Starting the feed saves the panel's LCD settings. Close OpenRGB and stop its service first." />
+                           Text="Sends temperature, clocks, loads and power once a second while the app is open. The fan and FPS widgets are turned off because the driver does not report them. Turning this off removes the readings from the LCD. Both save the panel's LCD settings." />
             </StackPanel>
         </Border>
     </StackPanel>

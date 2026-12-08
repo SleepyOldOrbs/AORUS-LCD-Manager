@@ -219,6 +219,31 @@ The frame is zero-padded to 256 bytes. It is write-only.
 
 **Not covered:** FPS (no source), fan RPM (NVML reports percent), stationary-value refresh policy, and a feed across a sleep. A feed in the app should stop when the app closes.
 
+### Telemetry test result, 8 December 2026
+
+The owner approved building and running the test. [Invoke-TelemetryTrial.ps1](../diagnostics/Invoke-TelemetryTrial.ps1) ran from 11:25:47 UTC with the OpenRGB service stopped, the desktop app closed and no sleep since the upload. Live samples came from `nvidia-smi`, filtered to PCI `0x2C0210DE`/`0x418C1458`. Every NVAPI status was zero.
+
+| Stage | DE | D8 | DF |
+| --- | --- | --- | --- |
+| Before the save | 06 01 02 | 01 01 02 | FF 04 02 |
+| After AA and a 2 s wait | 06 01 02 | 01 01 02 | FF 04 02 |
+| After the synthetic E3 (first feed since the restart) | 06 01 02 | 01 01 02 | FF 04 02 |
+| After 30 live E3 frames | 06 01 02 | 01 01 02 | FF 04 02 |
+
+Aligning the saved block with AA made the first E3's configuration reload invisible, as planned. All eight overlay flags were on (DF FF). The second DF byte, 04, is presumably the rotation interval.
+
+The owner's notes:
+
+- **Before any feed:** the overlay showed GPU usage 90 %, VRAM usage 60 %, GPU clock 1710 MHz, fan speed 1680, TGP 523 W and 55 °C. Those values were not true at the time. `nvidia-smi` reported 38 °C, 360 MHz, 1 % and about 17 W. Without a host feed, the F1.2 overlay therefore shows demonstration values. That explains the "moving" readings seen in the GIF checks: the widget rotates through fixed placeholders. Where the firmware stores them has not been traced.
+- **Synthetic frame (42 °C, 1234 MHz, 56 %, fan 789, 2345 MHz memory, 67 % memory, FPS 0, 123 W):** "All values stated appear", including "Fanspeed = 789" and "GPU CLOCK = 1234". The note window timed out before it was saved, so this was given afterwards in the same dialog sequence. The E3 layout decoded at 0x7EF4 is confirmed on hardware.
+- **Live feed, 30 frames at about 1.06 s intervals** (37 °C, 300–367 MHz, 0–1 %, 16–17 W): the owner saw 16, 37 and 322, and 0 or 00 for the readings sent as zero. The panel shows the host's real values. Zero memory, fan and load values are drawn as 0 in GIF mode rather than hidden. The FPS zero-skip was emulated for screen 2 only.
+
+**Consequences for the app.**
+
+- A feed must send real values for every widget the owner leaves enabled, or turn those widgets off, because zeros are displayed.
+- The first E3 after each panel restart reloads the saved configuration. The app should treat the saved state as authoritative, or save its intended state before starting a feed.
+- Whether the panel returns to its placeholders when the feed stops was not observed.
+
 ## PC preview colour check
 
 The 320 × 170 crop is composited over black and quantized to little-endian RGB565 before display. Checked packed bytes on primary colours, white and an intermediate colour and verified the same format through crop and GIF preview. The tests establish colour packing for the future encoder. Actual panel colour response and media transfer are still unmeasured.

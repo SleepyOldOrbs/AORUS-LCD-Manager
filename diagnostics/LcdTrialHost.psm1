@@ -57,6 +57,44 @@ function Read-LcdObservation([string]$Title, [string]$Prompt) {
     }
 }
 
+# Returns the owner's free-text note, or 'No answer' after $TimeoutSeconds.
+function Read-LcdNote([string]$Title, [string]$Prompt, [int]$TimeoutSeconds = 120) {
+    $dialog = [System.Windows.Forms.Form]::new()
+    $timer = [System.Windows.Forms.Timer]::new()
+    try {
+        $dialog.Text = $Title
+        $dialog.ClientSize = [System.Drawing.Size]::new(500, 190)
+        $dialog.StartPosition = 'CenterScreen'
+        $dialog.FormBorderStyle = 'FixedDialog'
+        $dialog.MaximizeBox = $false
+        $dialog.MinimizeBox = $false
+        $dialog.TopMost = $true
+        $label = [System.Windows.Forms.Label]::new()
+        $label.SetBounds(16, 12, 468, 48)
+        $label.Text = $Prompt
+        $box = [System.Windows.Forms.TextBox]::new()
+        $box.SetBounds(16, 66, 468, 66)
+        $box.Multiline = $true
+        $ok = [System.Windows.Forms.Button]::new()
+        $ok.SetBounds(384, 144, 100, 32)
+        $ok.Text = 'Done'
+        $ok.DialogResult = 'OK'
+        $dialog.AcceptButton = $null
+        $dialog.Controls.AddRange(@($label, $box, $ok))
+        $dialog.Tag = 'No answer'
+        $ok.Add_Click({ $dialog.Tag = if ($box.Text.Trim()) { $box.Text.Trim() } else { 'Done, no note' } })
+        $timer.Interval = $TimeoutSeconds * 1000
+        $timer.Add_Tick({ $dialog.Close() })
+        $timer.Start()
+        [void]$dialog.ShowDialog()
+        return $dialog.Tag
+    }
+    finally {
+        $timer.Dispose()
+        $dialog.Dispose()
+    }
+}
+
 # Holds the desktop app's panel mutex for the duration of $Action.
 function Invoke-WithLcdMutex([scriptblock]$Action) {
     $bus = [Threading.Mutex]::new($false, 'Local\AorusLcdManager.ModeControl')
@@ -83,4 +121,4 @@ function Write-LcdExchange($Stage, $Result) {
 }
 
 Export-ModuleMember -Function Assert-LcdBusAvailable, Assert-LcdInteractiveSession, Read-LcdObservation,
-    Invoke-WithLcdMutex, Write-LcdExchange
+    Read-LcdNote, Invoke-WithLcdMutex, Write-LcdExchange

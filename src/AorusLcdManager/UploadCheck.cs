@@ -6,8 +6,8 @@ internal sealed record UploadEstimate(bool Fits, string Reason, int Bytes, int P
 
 internal static class UploadCheck
 {
-    // Conservative placeholder until the per-page transfer time is measured on hardware.
-    internal const int PageMilliseconds = 40;
+    // Measured on the card: 8 December 2026, 1,042 pages in 21.8 s end to end (see docs/Legacy-LCD.md).
+    internal const int PageMilliseconds = 7;
 
     // The 2000 + 500 + 500 ms waits around the transfer plus 500 ms for the queries and selection.
     internal const int FixedWaitMilliseconds = 3500;

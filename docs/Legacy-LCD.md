@@ -535,9 +535,9 @@ The app's upload check estimates how long an upload will take:
 
 `FixedWaitMilliseconds 3500 + GifUpload.EraseWait(bytes) + pages × PageMilliseconds`
 
-The fixed part is the 2 s, 0.5 s and 0.5 s waits around the transfer plus 0.5 s for the queries and selection. `GifUpload.EraseWait` is the vendor erase time in step 4 above. `PageMilliseconds` is currently a placeholder of 40 ms per page, pending measurement, so the estimate is approximate. The app also reports the actual elapsed time and byte count in the status line after each upload.
+The fixed part is the 2 s, 0.5 s and 0.5 s waits around the transfer plus 0.5 s for the queries and selection. `GifUpload.EraseWait` is the vendor erase time in step 4 above. `PageMilliseconds` is 7 ms per page, calibrated on the card as described below. The app also reports the actual elapsed time and byte count in the status line after each upload.
 
-Measured page time: pending the first on-card upload from the Library.
+Measured page time, 8 December 2026: the Library's Plasma animation, 266,724 bytes in 1,042 pages, uploaded in 21.8 s end to end through the app. The erase wait was 11.0 s and the fixed waits 3.5 s, leaving about 7 ms per 256-byte page. The stopwatch also includes the panel queries and task scheduling, so the figure is slightly conservative. The owner confirmed that the animation played.
 
 ## OpenRGB coordination on Windows
 

@@ -11,7 +11,7 @@ internal static class UploadCheckTests
         ImagePreviewTests.Check(small.Fits && small.Bytes == 56 && small.Pages == 1 && small.VisibleFrames == 2 &&
             small.DelayMs == 250, "small animation fits with the verified byte count");
         ImagePreviewTests.Check(small.Duration == TimeSpan.FromMilliseconds(
-            UploadCheck.FixedWaitMilliseconds + 1400 + UploadCheck.PageMilliseconds), "small animation duration");
+            3500 + 1400 + 1 * 7), "small animation duration");
 
         var flat = Solid(255, 0, 0);
         var tooMany = new PreviewMedia(Enumerable.Repeat(new PreviewFrame(flat, 40), 256).ToArray(), null);

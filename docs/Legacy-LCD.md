@@ -229,3 +229,9 @@ Run the offline fixture check with:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrial.ps1
 ```
+
+The [trial workflow](../diagnostics/GifTrialSequence.psm1) takes an injected exchange function and contains no driver calls. Its offline suite checks both supported starting screens, the exact pacing and all 13 transfer failures. It also exercises seven invalid readbacks and loss of the visual observer. The workflow stops before sending another command after a transfer failure or ambiguous finalization. It attempts baseline restoration if the transfer and post-upload readbacks succeeded and the visual observation was negative or interrupted.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrialSequence.ps1
+```

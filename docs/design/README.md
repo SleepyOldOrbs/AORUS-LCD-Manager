@@ -20,7 +20,7 @@ Controller ruling: the window widens so that the content column keeps the 650 px
 | `build-mockups.mjs` | Node script that writes `mockups.json`. Edit this, not the JSON. |
 | `mockups.json` | The FigCraft command script (`node.create` trees, then `image.place`, `fill.copy` and `fill.paste` for the thumbnails). Self-contained: the images are embedded as base64. |
 | `aorus-lcd-manager.figcraft` | The FigCraft document built from `mockups.json`. One page, eight top-level frames, each named after its PNG. |
-| `thumbs/` | Stills used as thumbnails: a frame of each starter GIF (frame n/3 of `src/AorusLcdManager/Library/Starter/*.gif`) and two placeholder images, `koi-pond` and `sunset-drive`, standing in for the owner's own GIFs. |
+| `thumbs/` | Stills used as thumbnails: a frame of each starter GIF (frame n/3 of `src/AorusLcdManager/Library/Starter/*.gif`) and two placeholder images, `koi-pond` and `sunset-drive`, standing in for the owner's own GIFs. Those two are original placeholder art drawn for the mockups; they contain no third-party content. |
 | `*.png` | The frames exported at 2× (1300 px wide for the 650 px window). |
 
 Rebuild from the repository root:

@@ -208,3 +208,24 @@ uv run --isolated --no-project --with unicorn==2.1.4 tests/Verify-F12UploadRouti
 On 8 December 2026 at 09:20:33.815 UTC, the one approved query returned `D8 01 01 02` on the target. Both NVAPI statuses were zero. Byte 1 confirms that the next matching GIF header would use 0x01000000 on the GIF flash path, provided the field remains 01 at header time. OpenRGB was already stopped. The diagnostic held the app's panel-operation mutex and sent only the D8 exchange.
 
 F2 begin captures the active mode. F2 finish restores that mode and, if it was GIF mode 06, replaces the selector with 3 minus its previous value. Emulation confirmed 01→02 and 02→01 after a finish in GIF mode. A finish from built-in mode 02 preserved selector 01. This explains why one upstream selects GIF mode before sending data. It also means a second upload can target a different bank, even if the first one succeeded. Both bank contents and the settings affected by the implicit save still require an explicitly authorized first upload test. [AorusLcd upload ordering](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs)
+
+### Proposed first persistent GIF upload
+
+The offline fixture in [Prepare-GifTrial.ps1](../diagnostics/Prepare-GifTrial.ps1) produces a 38-byte animation with two full-panel colours, blue-teal and amber, at 250 ms each. The static checks verify all four 256-byte frames, zero padding, inclusive animation offsets and decoded 320 × 170 frames. The F1 header requests one page and 4 KiB erase preparation.
+
+The signed GCC VGA module's legacy SendImage path uses F2 begin, F1, padded pages and F2 finish. For a 38-byte payload it waits 2 seconds before F2 begin, 500 ms after begin, 400 ms for the erase interval plus 1 second after the header, and 500 ms before finishing. Follow these waits during the first test. AorusLcd selects wire mode 06 before starting GIF upload. F1.2 finish uses that captured mode to select the newly written bank. [Reference host ordering](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs)
+
+The trial would use the established F1.2 GPU and address once, with OpenRGB paused throughout:
+
+1. Require exact D6 firmware bytes, a DE reply reporting on in verified mode 02 or 0B, and D8 selector 01. A failed preflight ends before selecting a mode.
+2. Select GIF mode 06 and verify it while the panel is still outside its upload receive state.
+3. Run the four fixed frames once. Stop at the first transfer error. Sending further commands after an incomplete transfer is outside this test because the firmware may still be expecting a data page.
+4. If all four writes succeed, verify D8 reports selector 02 and DE reports mode 06. Have the owner check for the alternating colours. Attempt to select the preflight screen once and verify its readback and appearance if the post-upload query confirms transfer completion.
+
+This trial overwrites part of the alternate GIF bank and the header can trigger an implicit save of panel configuration, including the active mode. Restoring the preflight screen does not recover old GIF bytes or undo that save. No firmware updater, factory reset, explicit save or static-slot upload is part of the trial. Approval for the D8 query covered only that query. The upload requires explicit approval of its persistent effects.
+
+Run the offline fixture check with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrial.ps1
+```

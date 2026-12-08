@@ -235,7 +235,7 @@ Aligning the saved block with AA made the first E3's configuration reload invisi
 The owner's notes:
 
 - **Before any feed:** the overlay showed GPU usage 90 %, VRAM usage 60 %, GPU clock 1710 MHz, fan speed 1680, TGP 523 W and 55 °C. Those values were not true at the time. `nvidia-smi` reported 38 °C, 360 MHz, 1 % and about 17 W. Without a host feed, the F1.2 overlay therefore shows demonstration values. That explains the "moving" readings seen in the GIF checks: the widget rotates through fixed placeholders. Where the firmware stores them has not been traced.
-- **Synthetic frame (42 °C, 1234 MHz, 56 %, fan 789, 2345 MHz memory, 67 % memory, FPS 0, 123 W):** "All values stated appear", including "Fanspeed = 789" and "GPU CLOCK = 1234". The note window timed out before it was saved, so this was given afterwards in the same dialog sequence. The E3 layout decoded at 0x7EF4 is confirmed on hardware.
+- **Synthetic frame (42 °C, 1234 MHz, 56 %, fan 789, 2345 MHz memory, 67 % memory, FPS 0, 123 W):** "All values stated appear", including "Fanspeed = 789" and "GPU CLOCK = 1234". The E3 layout decoded at 0x7EF4 is confirmed on hardware.
 - **Live feed, 30 frames at about 1.06 s intervals** (37 °C, 300–367 MHz, 0–1 %, 16–17 W): the owner saw 16, 37 and 322, and 0 or 00 for the readings sent as zero. The panel shows the host's real values. Zero memory, fan and load values are drawn as 0 in GIF mode rather than hidden. The FPS zero-skip was emulated for screen 2 only.
 
 **Consequences for the app.**

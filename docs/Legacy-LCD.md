@@ -388,7 +388,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTwoBankTrial.p
 | After the bank-1 upload | D8 01 01 02, DE 06 01 02 |
 | Restore after E5 0B, 15 s later | DE 0B 01 02 |
 
-Both banks now hold the three-frame payload and the selector is 01. The finish behaviour matched the emulation twice: 01→02 and 02→01. The owner answered **"Moving picture"** for the panel before the restart. The frame-0 offset still came from bank 1's previous table at that point, so this answer needs a description of what moved before it can be interpreted.
+Both banks now hold the three-frame payload and the selector is 01. The finish behaviour matched the emulation twice: 01→02 and 02→01. The owner answered **"Moving picture"** for the panel before the restart. The frame-0 offset still came from bank 1's previous table at that point. The owner then described it: **flashing colours that looked blue and green, with GPU readouts drawn over them**. After the restore, a noisy square slid back and forth, and then the original Chibi animation returned.
+
+**This is the first physical evidence that F1.2 decodes an uploaded RLE GIF on this card.** The hardware-ID gate at 0xC3B0 passes on this chip. Full-panel green and blue are drawn at the payload's colours, with the sensor overlay composited on top. Green and blue alternating is the frames 1 → 2 → 1 loop that the emulation predicts after the counter wraps. Those frames are addressed from their table entries, so they are unaffected by the stale frame-0 offset. Red was not reported. That fits a misplaced frame 0 that was shown briefly or not at all, but the owner did not report frame 0 specifically. The noisy sliding square came after the E5 0B restore. It is most likely the opening of the original loop, but that is unverified.
 
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 

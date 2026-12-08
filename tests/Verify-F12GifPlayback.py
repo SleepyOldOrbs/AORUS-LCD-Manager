@@ -146,22 +146,26 @@ def main():
         assert reads[0] == (GIF_BANK_2 + 2, 20)
         assert reads[1][0] == GIF_BANK_2 + expected_start
 
-    # Planned bank-1 trial after a cold boot: the boot offset comes from the new bank-1 table.
-    # Frame 0 is shown once after entering GIF mode, then the counter wraps to frame 1.
+    # Bank-1 payload after a panel restart: the boot offset comes from the new bank-1 table.
+    # E5 (0x7F66), F2 finish (0x893E) and the wrap at 0x9322 all set the frame counter to 1,
+    # so after selecting GIF mode only frames 1..n-1 play. Frame 0 decodes correctly if reached.
     page = BANK1_PAYLOAD.ljust(256, b"\0").ljust(4096, b"\xff")
     panel = Panel(image, 3, selector=1, bank1=page)
     panel.call(0x658C)
     assert struct.unpack("<I", panel.cpu.mem_read(FRAME0_START, 4))[0] == 32
     panel.cpu.mem_write(0x20000074, struct.pack("<H", 3))  # Frame count restored from the saved header.
+    first = Counter(panel.tick())  # Counter at 0, reached only through the timed path at 0x18A0.
+    assert first == Counter({RED: 54_400}), first
+    panel.cpu.mem_write(0x20000021, b"\x01")  # As E5 06 leaves it.
     shown = []
-    for _ in range(5):
+    for _ in range(4):
         pixels = Counter(panel.tick())
         assert len(pixels) == 1 and sum(pixels.values()) == 54_400
         shown.append(next(iter(pixels)))
-    assert shown == [RED, GREEN, BLUE, GREEN, BLUE], shown
+    assert shown == [GREEN, BLUE, GREEN, BLUE], shown
 
     print("Verified bank-2 GIF frame 0 depends on bank 1's frame count; the trial payload decodes "
-          "to teal then amber only when that count is 2; the bank-1 plan plays red once, then green and blue.")
+          "to teal then amber only when that count is 2; after E5 the three-frame payload loops green and blue; red (frame 0) decodes but is skipped.")
 
 
 if __name__ == "__main__":

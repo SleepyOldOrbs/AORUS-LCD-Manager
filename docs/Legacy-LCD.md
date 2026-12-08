@@ -305,7 +305,7 @@ Emulating the F1 header handler showed that it writes the new frame count and de
 
 For trial 1 this means the save happened while the selector was still 01 and the mode was 06. The selector moved to 02 only afterwards, and the restore to screen 2 was not saved. **On the next cold boot the panel is expected to start in GIF mode with selector 01, playing bank 1's old content with a frame count of 2.** This is a prediction from emulation and has not been observed. Gigabyte's Apply button sends AA after uploads, which would also save the flipped selector.
 
-With the offset correct, the playback tick shows frame 0 once after entering GIF mode, then loops frames 1 to n−1. The frame counter wraps to 1, not 0. With a stale offset, the emulated tick stayed on a misplaced frame 0 for every tick tested.
+The frame counter wraps to 1, not 0. *Corrected after the post-sleep observation:* E5 and F2 finish also set it to 1, so frame 0 is not drawn after either (see below). With a stale offset, the emulated tick stayed on a misplaced frame 0 for every tick tested.
 
 ### Plan: bank-1 GIF trial with an explicit save and a cold boot
 
@@ -392,7 +392,17 @@ Both banks now hold the three-frame payload and the selector is 01. The finish b
 
 **This is the first physical evidence that F1.2 decodes an uploaded RLE GIF on this card.** The hardware-ID gate at 0xC3B0 passes on this chip. Full-panel green and blue are drawn at the payload's colours, with the sensor overlay composited on top. Green and blue alternating is the frames 1 → 2 → 1 loop that the emulation predicts after the counter wraps. Those frames are addressed from their table entries, so they are unaffected by the stale frame-0 offset. Red was not reported. That fits a misplaced frame 0 that was shown briefly or not at all, but the owner did not report frame 0 specifically. The noisy sliding square came after the E5 0B restore. It is most likely the opening of the original loop, but that is unverified.
 
-**After sleep, 8 December 2026.** The PC slept from 11:03:07 to 11:03:09 UTC. At 11:04:29 `Invoke-GifModeCheck.ps1 -RunApproved -AnyBank` returned D6 `12 01 02`, DE `0B 01 02` and **D8 `02 01 01`**. E5 06 was confirmed as DE `06 01 01`. After 25 seconds E5 0B was confirmed as DE `0B 01 01`, and the selector was still 02. All statuses were zero. The restart restored selector 02, which was the live value when the bank-1 header's save ran, before its finish flipped it to 01. This confirms that F1 saves at header time and that finish changes are lost on restart without AA. Bank 2 holds the same three-frame payload and the boot offset is now 32, so bank 2's frame 0 is addressed correctly. The dialog timed out without an answer.
+**After sleep, 8 December 2026.** The PC slept from 11:03:07 to 11:03:09 UTC. At 11:04:29 `Invoke-GifModeCheck.ps1 -RunApproved -AnyBank` returned D6 `12 01 02`, DE `0B 01 02` and **D8 `02 01 01`**. E5 06 was confirmed as DE `06 01 01`. After 25 seconds E5 0B was confirmed as DE `0B 01 01`, and the selector was still 02. All statuses were zero. The restart restored selector 02, which was the live value when the bank-1 header's save ran, before its finish flipped it to 01. This confirms that F1 saves at header time and that finish changes are lost on restart without AA. Bank 2 holds the same three-frame payload and the boot offset is now 32, so bank 2's frame 0 is addressed correctly. The dialog timed out without an answer. The owner then reported **green and blue flashing with GPU values as text over them, and no red**. A noisy square sliding side to side followed after the restore, as in the previous run. It is most likely the opening of the original loop.
+
+**Why red never appears.** The E5 handler stores 1 in the frame counter at 0x20000021 (0x7F64). So do F2 finish (0x8936) and the playback wrap (0x9322). Frame 0 is therefore never drawn after a screen selection or an upload. The only other writer, at 0x18A0, sits in a timer-driven path that dispatches on the active mode. It appears to belong to the rotating-screen feature and has not been emulated. The earlier emulation started with a zeroed counter and wrongly predicted red first. The regression test now asserts that frame 0 decodes when reached and that the loop after E5 is frames 1 → 2 → 1.
+
+**Consequences for the app.** On F1.2:
+
+- **Encode a placeholder frame 0 and put the visible animation in frames 1 to n−1.** A user GIF of k frames becomes k + 1 entries.
+- **A one-frame user image needs two entries.** A still image would otherwise be frame 0 only and never be shown.
+- **Frame 0's stale boot offset only matters where frame 0 is drawn.** Keeping every upload's frame count fixed, or uploading each animation to both banks as in this trial, still avoids it in the rotation path.
+- **Uploads need no AA.** The F1 header saves the configuration, with the selector as it was at header time.
+- **The delay byte gives a visibly fast alternation at 250.** The unit is still unmeasured.
 
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 

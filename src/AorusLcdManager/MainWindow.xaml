@@ -63,6 +63,9 @@
             <TabItem Header="Image preview" Padding="16,6">
                 <local:ImagePreview />
             </TabItem>
+            <TabItem Header="GPU telemetry" Padding="16,6">
+                <local:TelemetryView />
+            </TabItem>
         </TabControl>
     </StackPanel>
 </Window>

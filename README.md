@@ -18,7 +18,9 @@ Close the OpenRGB desktop app and stop its Windows service, if installed, before
 
 On the **Image preview** tab, open or drop a PNG, JPEG, BMP or GIF. Use zoom and position to crop to the 320 × 170 panel aspect ratio. JPEG orientation is applied before cropping, and transparent pixels show against black. **Reset crop** returns to the centered crop. GIF playback uses the source frame delays and loop count, with 100 ms for an unspecified frame delay. Pause or replay it using the playback button. The preview stops advancing when its tab is hidden. Files must be at most 64 MiB. Still images are limited to 32 megapixels and GIFs to 256 frames and 96 MiB of decoded canvas data.
 
-The preview runs on the PC and can be used while OpenRGB is active. On-panel GIF timing and capacity are still under study. Media transfer and LCD telemetry are future milestones.
+The preview runs on the PC and can be used while OpenRGB is active. On-panel GIF timing and capacity are still under study.
+
+The **GPU telemetry** tab reads temperature, graphics clock, utilization and instantaneous power once per second from NVIDIA's NVML interface. It identifies the card by the same PCI IDs as screen control. Unavailable metrics show a dash. The tab stops polling when hidden. These readings stay on the PC. Media transfer and on-panel telemetry are future milestones. [NVIDIA monitoring interface](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
 
 Run `dotnet run --project tests/ModeControl` and `dotnet run --project tests/ImagePreview` to verify the offline workflows. The owner successfully selected built-in screen 2 from the desktop app. The app reported F1.2 and confirmed the selected mode by readback. The full round trip to the original loop was verified with the diagnostic harness.
 

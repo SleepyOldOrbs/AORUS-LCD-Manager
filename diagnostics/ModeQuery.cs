@@ -6,6 +6,9 @@ namespace AorusLcd.Diagnostics
     // NVAPI access for the verified legacy RTX 5080 MASTER ICE endpoint.
     public static class ModeQuery
     {
+        internal const uint TargetDevice = 0x2C0210DE;
+        internal const uint TargetSubsystem = 0x418C1458;
+
         [DllImport("nvapi64.dll", CallingConvention = CallingConvention.Cdecl)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern IntPtr nvapi_QueryInterface(uint id);
@@ -55,7 +58,7 @@ namespace AorusLcd.Diagnostics
                 IntPtr gpu = Marshal.ReadIntPtr(handles, i * IntPtr.Size);
                 uint device, subsystem, revision, extension;
                 Check(pci(gpu, out device, out subsystem, out revision, out extension));
-                if (device != 0x2C0210DE || subsystem != 0x418C1458) continue;
+                if (device != TargetDevice || subsystem != TargetSubsystem) continue;
                 if (match != IntPtr.Zero) throw new InvalidOperationException("Multiple matching GPUs.");
                 match = gpu;
             }

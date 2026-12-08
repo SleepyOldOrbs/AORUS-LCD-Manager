@@ -124,4 +124,22 @@ Traced the signed F1.2 image identified above, using the same ARM Thumb load add
 
 Verified those state changes with Unicorn 2.1.4, running isolated Thumb instruction ranges with only the firmware image and synthetic SRAM mapped. The fallback was stopped at 0xB65E before its branch to the flash routine. The loader's mode assignment at 0x3772–0x377A preserved both synthetic inputs, 02 and 0B. The E5 branch from 0x7F5C to 0x7FB4 stored each input and reset the six bytes above. The save serializer from 0xB680 to 0xB904 copied each mode back into the first record word. Emulation stopped before the save branch to the flash routine. The display renderer and onboard assets were outside those emulated ranges.
 
-This establishes a route back to the numeric mode in the firmware's state. A later DE reply of 0B would verify that field alone. Reproducing the skateboard, text and logo loop still requires evidence about the renderer and associated state. The current test baseline should remain available until that restoration is verified. Firmware flashing, a factory reset and saving settings all fall outside this investigation.
+This establishes a route back to the numeric mode in the firmware's state. A later DE reply of 0B would verify that field alone. Firmware flashing, a factory reset and saving settings all fall outside this investigation.
+
+## How mode 0B plays the loop
+
+The startup trace extends beyond loading the configuration record. At 0xC7EC, after an early display pass, the firmware checks a runtime flag that the E5 handler clears. If the flag is zero, startup sets the active mode byte to 0B at 0xC7F4. With the flag set, that block leaves the current mode in place. In emulation, the same initial mode 02 therefore ended that block in mode 0B or 02 depending on the flag. This documents a firmware-managed route into 0B irrespective of whether the saved mode was already 0B.
+
+The main display dispatch table at 0xC80A sends active mode 0B to 0x9034. The routine cycles through three renderer phases under one mode byte, consistent with the three identical physical readbacks. Labels for the visible scenes come from the owner's observation. The product name of the full sequence remains unknown.
+
+| Phase | Verified F1.2 path |
+| --- | --- |
+| 1 | Calls 0x9284, which uses the text-slot pixel window starting at 0x0132000C when its enable flag is set. The phase requests an advance after more than 110 calls through this branch. |
+| 2 | Calls 0x90BC, which uses the static-image pixel window starting at 0x0130000C. The phase requests an advance after more than 180 calls through this branch. |
+| 3 | Calls the character renderer shared with part of mode 07. The page and repetition counters in that renderer eventually set the advance flag. When processing that flag, 0x9034 wraps phase 3 back to 1. |
+
+The reported mode is separate from the phase byte at 0x2000005C, the advance flag at 0x20000057 and the phase counter at 0x2000014C. An isolated Unicorn 2.1.4 run mapped the signed image and synthetic SRAM. It verified the dispatch for modes 02 and 0B, phase transitions 0→1→2→3→1 when an advance was pending, and the text flag's effect on the selected read window. In a simulated E5 round trip from 0B to 02 and back, including one call through the mode 02 renderer, the three phase controls kept their starting values. Calls that access display hardware or artwork were stubbed. The results support trying a mode-only round trip while the existing artwork and configuration remain available. They do not establish physical playback timing or pixel output.
+
+### Candidate first screen change
+
+Obtain approval for a single mode-only round trip on the verified F1.2 board with OpenRGB paused. Use the established address 0x61, NVAPI port 1 and 400 kHz throughout. First read DE once and require mode 0B with the panel on. Select built-in mode 02 using E5, then read DE and have the owner confirm that the display changed. Attempt restoration using E5 with mode 0B, read DE once and watch for all three scenes to return. If the selection was attempted and its result is ambiguous, attempt the one approved restoration while the same GPU and bus remain available. Record driver statuses and visual results. Exclude save, flash, content upload, power, carousel and overlay commands from the round trip.

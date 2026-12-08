@@ -1,6 +1,17 @@
 # Redesign mockups
 
-**Owner decision: pending.** Navigation (tabs or left sidebar) and any requested changes are recorded here once the owner has reviewed the PNGs. Tasks 5 and 6 (the WPF restyle) wait for that decision.
+**Owner decision, 8 December 2026: approved, with left-sidebar navigation (`nav-sidebar.png`) and all of the designer's additions kept.** The additions are:
+
+- the "On the LCD now" chip
+- value labels on the crop sliders
+- the upload progress bar
+- the folder path and file count in the My GIFs header
+- the dark title bar
+- the rename of the "Image preview" tab to "Image"
+
+Each view's content follows its mockup. The tab mockups show the views; only the Library has a sidebar mockup. In the WPF build, each view sits in the content column to the right of a 150 px sidebar.
+
+Controller ruling: the window widens so that the content column keeps the 650 px layout drawn in the tab mockups. That makes the window about 800 px wide, with the Library scrolling vertically. The no-image, pre-read and waiting-for-metrics states are not drawn and keep the current app's behaviour (`DropHint`, `AllowDrop`, disabled controls and placeholders).
 
 ## Files
 

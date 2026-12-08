@@ -165,10 +165,10 @@
                          ScrollViewer.VerticalScrollBarVisibility="Disabled"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="Views">
-                    <ListBoxItem Content="Screen" Tag="&#xE7F4;" AutomationProperties.Name="Screen" />
+                    <ListBoxItem x:Name="ScreenNav" Content="Screen" Tag="&#xE7F4;" AutomationProperties.Name="Screen" />
                     <ListBoxItem Content="Library" Tag="&#xE8F1;" AutomationProperties.Name="Library" />
                     <ListBoxItem x:Name="ImageNav" Content="Image" Tag="&#xEB9F;" AutomationProperties.Name="Image" />
-                    <ListBoxItem Content="GPU telemetry" Tag="&#xE9D9;" AutomationProperties.Name="GPU telemetry" />
+                    <ListBoxItem x:Name="TelemetryNav" Content="GPU telemetry" Tag="&#xE9D9;" AutomationProperties.Name="GPU telemetry" />
                 </ListBox>
             </DockPanel>
         </Border>

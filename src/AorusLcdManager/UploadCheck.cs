@@ -35,4 +35,11 @@ internal static class UploadCheck
             return new UploadEstimate(false, error.Message, 0, 0, 0, 0, TimeSpan.Zero);
         }
     }
+
+    /// <summary>
+    /// Whether Upload to LCD… may be chosen: media is open, nothing else runs, and the newest size check found that the
+    /// current crop fits.
+    /// </summary>
+    internal static bool CanUpload(bool working, bool hasMedia, bool checking, UploadEstimate estimate) =>
+        !working && hasMedia && !checking && estimate?.Fits == true;
 }

@@ -19,6 +19,7 @@ public partial class ImagePreview : UserControl
     private int checkGeneration;
     private bool checking;
     private UploadEstimate estimate;
+    private string closeNote;
 
     // Raised on the UI thread after an upload attempt; the argument is true when the panel confirmed it.
     public event EventHandler<bool> UploadFinished;
@@ -188,11 +189,11 @@ public partial class ImagePreview : UserControl
 
         Uploading = true;
         bool succeeded = false;
-        ImageStatus.Text = "Checking the panel…";
+        SetUploadStatus("Checking the panel…");
         ShowUploadProgress(true);
         var progress = new Progress<(int Page, int Pages)>(p =>
         {
-            ImageStatus.Text = $"Uploading page {p.Page:N0} of {p.Pages:N0}…";
+            SetUploadStatus($"Uploading page {p.Page:N0} of {p.Pages:N0}…");
             if (p.Pages > 0)
             {
                 UploadProgress.Maximum = p.Pages;
@@ -222,11 +223,26 @@ public partial class ImagePreview : UserControl
         finally
         {
             Uploading = false;
+            closeNote = null;
             ShowUploadProgress(false);
             SetWorking(false);
             UploadFinished?.Invoke(this, succeeded);
         }
     }
+
+    /// <summary>
+    /// Shows why the window did not close, in the upload's status line. The note stays after each progress update
+    /// until the upload ends.
+    /// </summary>
+    internal void ShowCloseBlocked(string message)
+    {
+        if (!Uploading || closeNote != null) return;
+        closeNote = message;
+        ImageStatus.Text = $"{ImageStatus.Text} {message}";
+        LiveRegion.Announce(ImageStatus);
+    }
+
+    private void SetUploadStatus(string text) => ImageStatus.Text = closeNote == null ? text : $"{text} {closeNote}";
 
     // The progress card shows only while an upload runs; it starts empty until the first page is reported.
     private void ShowUploadProgress(bool show)
@@ -248,7 +264,7 @@ public partial class ImagePreview : UserControl
     {
         OpenButton.IsEnabled = !working;
         ExportButton.IsEnabled = CropControls.IsEnabled = !working && media != null;
-        UploadButton.IsEnabled = !working && media != null && !checking && estimate?.Fits == true;
+        UploadButton.IsEnabled = UploadCheck.CanUpload(working, media != null, checking, estimate);
     }
 
     // Estimates the upload for the current crop. Only the newest check may publish its result, so a slow
@@ -295,6 +311,7 @@ public partial class ImagePreview : UserControl
                 ? $"Could not check upload size: {failure}"
                 : $"Too large to upload: {result.Reason}";
         CheckStrip.Tag = result.Fits ? "Fits" : "Problem";
+        LiveRegion.Announce(CheckText);
         RefreshButtons();
     }
 

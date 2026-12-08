@@ -102,7 +102,7 @@
                        AutomationProperties.Name="Library status" AutomationProperties.LiveSetting="Polite" />
         </Border>
 
-        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False" PreviewMouseWheel="ScrollerWheel">
             <!-- 600 px wide as in the tab mockups; the right margin leaves room for the scroll bar. -->
             <StackPanel Margin="25,24,8,28" Width="600" HorizontalAlignment="Left">
                 <TextBlock Text="Library" Style="{StaticResource ViewTitle}" Margin="0,0,0,16" />

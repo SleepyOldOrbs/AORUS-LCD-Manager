@@ -21,8 +21,22 @@ internal static class UploadCheckTests
         var stripes = Stripes();
         var heavy = new PreviewMedia(Enumerable.Repeat(new PreviewFrame(stripes, 40), 30).ToArray(), null);
         UploadEstimate big = UploadCheck.Evaluate(heavy, 1, .5, .5);
-        ImagePreviewTests.Check(!big.Fits && big.Reason.Contains("3,145,728") && big.Bytes > 3_145_728,
+        ImagePreviewTests.Check(!big.Fits && big.Reason.Contains(GifUpload.MaxPayloadBytes.ToString("N0")) &&
+            big.Bytes > GifUpload.MaxPayloadBytes,
             "oversized animation reports the 3 MiB limit");
+
+        CheckUploadGate(small, big);
+    }
+
+    // Upload to LCD… is offered only for open media whose newest size check fits, while nothing else runs.
+    private static void CheckUploadGate(UploadEstimate fits, UploadEstimate tooLarge)
+    {
+        ImagePreviewTests.Check(UploadCheck.CanUpload(working: false, hasMedia: true, checking: false, fits), "upload allowed when it fits");
+        ImagePreviewTests.Check(!UploadCheck.CanUpload(working: false, hasMedia: false, checking: false, fits), "no upload without media");
+        ImagePreviewTests.Check(!UploadCheck.CanUpload(working: true, hasMedia: true, checking: false, fits), "no upload while working");
+        ImagePreviewTests.Check(!UploadCheck.CanUpload(working: false, hasMedia: true, checking: true, fits), "no upload while checking");
+        ImagePreviewTests.Check(!UploadCheck.CanUpload(working: false, hasMedia: true, checking: false, null), "no upload before a check");
+        ImagePreviewTests.Check(!UploadCheck.CanUpload(working: false, hasMedia: true, checking: false, tooLarge), "no upload when too large");
     }
 
     private static BitmapSource Solid(byte r, byte g, byte b) => Make((_, _) => (r, g, b));

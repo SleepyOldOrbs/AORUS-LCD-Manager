@@ -116,6 +116,7 @@ public partial class MainWindow : Window
 
     private void UploadFinished(object sender, bool succeeded)
     {
+        LibraryTab.ClearBusyStatus();
         if (succeeded)
         {
             FirmwareText.Text = "Legacy LCD firmware F1.2";
@@ -166,7 +167,22 @@ public partial class MainWindow : Window
     {
         if (busy || ImageTab.Uploading || TelemetryTab.FeedPreparing)
         {
-            StatusText.Text = "Wait for the current LCD operation to finish.";
+            const string wait = "Wait for the current LCD operation to finish.";
+            StatusText.Text = wait;
+            // Bring up the view that owns the operation and say it there too, so the message is never written only
+            // to a hidden view.
+            if (ImageTab.Uploading)
+            {
+                ImageTab.ShowCloseBlocked(wait);
+                Nav.SelectedItem = ImageNav;
+            }
+            else if (TelemetryTab.FeedPreparing)
+            {
+                TelemetryTab.ShowCloseBlocked(wait);
+                Nav.SelectedItem = TelemetryNav;
+            }
+            else
+                Nav.SelectedItem = ScreenNav;
             e.Cancel = true;
         }
         else

@@ -5,9 +5,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -26,6 +25,9 @@ public partial class LibraryView : UserControl
     private readonly AppSettings settings = AppSettings.Load();
     private bool started;
     private int scanGeneration;
+    private bool choosingFolder;
+    private double wheelTarget = double.NaN;
+    private long lastWheel;
 
     /// <summary>Raised on the UI thread when a usable item is chosen.</summary>
     internal event EventHandler<LibraryItem> ItemChosen;
@@ -46,7 +48,14 @@ public partial class LibraryView : UserControl
         LibraryStatus.Text = message;
         StatusBar.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
         if (!string.IsNullOrEmpty(message))
-            UIElementAutomationPeer.FromElement(LibraryStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            LiveRegion.Announce(LibraryStatus);
+    }
+
+    /// <summary>Clears the "wait" message once the operation that caused it has finished; other messages stay.</summary>
+    internal void ClearBusyStatus()
+    {
+        if (LibraryStatus.Text == LibraryText.Busy)
+            ShowStatus(null);
     }
 
     // Decoding starts the first time the Library is shown, so app start-up does no library work.
@@ -143,12 +152,14 @@ public partial class LibraryView : UserControl
 
     private async Task LoadThumbnailsAsync(IReadOnlyList<LibraryTile> tiles, Func<bool> current)
     {
+        // Drawn 1:1 on this screen, so the 192 × 102 tiles are not upscaled at higher display scaling.
+        double dpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         foreach (var tile in tiles)
         {
             LibraryThumbnail thumbnail;
             // Build already turns decode failures into null; anything else also shows the placeholder rather than
             // escaping (see RescanAsync).
-            try { thumbnail = await Task.Run(() => LibraryThumbnail.Build(tile.Item)); }
+            try { thumbnail = await Task.Run(() => LibraryThumbnail.Build(tile.Item, dpiScale)); }
             catch (Exception) { thumbnail = null; }
             if (!current()) return;
             tile.SetThumbnail(thumbnail);
@@ -175,6 +186,22 @@ public partial class LibraryView : UserControl
             tile.ShowFrameAt(elapsed);
     }
 
+    // The wheel always scrolls the Library, whatever is under the pointer: the ScrollViewer takes it on the way down,
+    // before any tile sees it. Each notch moves the system's wheel-scroll lines (16 px each, as WPF scrolls), and a
+    // notch that arrives before the last one has been laid out continues from that one's target instead of being lost.
+    private void ScrollerWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled || e.Delta == 0) return;
+        int lines = SystemParameters.WheelScrollLines;
+        double notch = lines < 0 ? Scroller.ViewportHeight : lines * 16.0;
+        long now = Environment.TickCount64;
+        double from = now - lastWheel < 200 && !double.IsNaN(wheelTarget) ? wheelTarget : Scroller.VerticalOffset;
+        wheelTarget = Math.Clamp(from - e.Delta / 120.0 * notch, 0, Scroller.ScrollableHeight);
+        lastWheel = now;
+        Scroller.ScrollToVerticalOffset(wheelTarget);
+        e.Handled = true;
+    }
+
     private void TileClick(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: LibraryTile { Usable: true } tile }) return;
@@ -184,10 +211,22 @@ public partial class LibraryView : UserControl
 
     private async void AddFolderClick(object sender, RoutedEventArgs e)
     {
+        if (choosingFolder) return;
+        choosingFolder = true;
         var dialog = new OpenFolderDialog { Title = "Choose a folder of your own GIFs" };
-        if (Directory.Exists(settings.LibraryFolder))
-            dialog.InitialDirectory = settings.LibraryFolder;
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        bool chosen;
+        try
+        {
+            // Checked off the UI thread, and given up on after a moment: an unreachable network folder can take many
+            // seconds to answer, and the dialog then opens at its default place instead.
+            string remembered = settings.LibraryFolder;
+            Task<bool> exists = FolderExistsAsync(remembered);
+            if (await Task.WhenAny(exists, Task.Delay(1500)) == exists && exists.Result)
+                dialog.InitialDirectory = remembered;
+            chosen = dialog.ShowDialog(Window.GetWindow(this)) == true;
+        }
+        finally { choosingFolder = false; }
+        if (!chosen) return;
 
         ShowStatus(null);
         settings.LibraryFolder = dialog.FolderName;
@@ -208,10 +247,14 @@ public partial class LibraryView : UserControl
         await RescanAsync();
     }
 
+    // Directory.Exists never throws; it can block on an offline SMB share, so it runs on the thread pool.
+    private static Task<bool> FolderExistsAsync(string folder) =>
+        string.IsNullOrWhiteSpace(folder) ? Task.FromResult(false) : Task.Run(() => Directory.Exists(folder));
+
     private async void OpenFolderClick(object sender, RoutedEventArgs e)
     {
         string folder = settings.LibraryFolder;
-        if (!Directory.Exists(folder))
+        if (!await FolderExistsAsync(folder))
         {
             await RescanAsync();
             return;

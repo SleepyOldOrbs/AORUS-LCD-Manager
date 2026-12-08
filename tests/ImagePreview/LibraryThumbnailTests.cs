@@ -8,6 +8,7 @@ internal static class LibraryThumbnailTests
     public static void Run()
     {
         CheckStarters();
+        CheckDpiSizes();
         CheckFrameTiming();
         CheckText();
         CheckDecodeFailures();
@@ -31,9 +32,25 @@ internal static class LibraryThumbnailTests
             ImagePreviewTests.Check(thumbnail is { Partial: false, Animated: true }, "starter thumbnail animates: " + item.Name);
             ImagePreviewTests.Check(thumbnail.Frames.Count == Math.Min(frames, LibraryThumbnail.MaxFrames),
                 "starter thumbnail frame count: " + item.Name);
-            ImagePreviewTests.Check(thumbnail.Frames.All(f => f.PixelWidth == 160 && f.PixelHeight == 85 && f.IsFrozen),
-                "starter thumbnail frames are frozen 160 x 85: " + item.Name);
+            ImagePreviewTests.Check(thumbnail.Frames.All(f => f.PixelWidth == 192 && f.PixelHeight == 102 && f.IsFrozen),
+                "starter thumbnail frames are frozen 192 x 102: " + item.Name);
         }
+    }
+
+    // Thumbnails are drawn 1:1 in device pixels: the 192 × 102 tile times the DPI scale, never smaller than the tile
+    // and never larger than the 320 × 170 panel render.
+    private static void CheckDpiSizes()
+    {
+        ImagePreviewTests.Check(LibraryThumbnail.PixelSize(1) == (192, 102), "thumbnail size at 100 %");
+        ImagePreviewTests.Check(LibraryThumbnail.PixelSize(1.25) == (240, 128), "thumbnail size at 125 %");
+        ImagePreviewTests.Check(LibraryThumbnail.PixelSize(1.5) == (288, 153), "thumbnail size at 150 %");
+        ImagePreviewTests.Check(LibraryThumbnail.PixelSize(2) == (320, 170), "thumbnail size stops at the panel's");
+        ImagePreviewTests.Check(LibraryThumbnail.PixelSize(0.5) == (192, 102) && LibraryThumbnail.PixelSize(double.NaN) == (192, 102),
+            "thumbnail size is at least the tile's");
+
+        var stickman = LibraryThumbnail.Build(LibraryCatalog.Starter().Single(i => i.Name == "Stickman"), 1.5);
+        ImagePreviewTests.Check(stickman.Frames.All(f => f.PixelWidth == 288 && f.PixelHeight == 153 && f.IsFrozen),
+            "thumbnail frames at 150 % are 288 x 153");
     }
 
     private static void CheckFrameTiming()

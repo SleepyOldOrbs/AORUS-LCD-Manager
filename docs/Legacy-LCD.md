@@ -254,6 +254,25 @@ The [trial runner](../diagnostics/Invoke-GifTrial.ps1) compiles the transport an
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrialTransport.ps1
 ```
 
+### First GIF upload trial, 8 December 2026
+
+The owner approved the persistent trial. It ran once from 09:42:46 UTC in an interactive STA Windows PowerShell session. The OpenRGB service was already stopped and no competing client was running. Every driver write and read returned status 0:
+
+| Stage | Reply |
+| --- | --- |
+| Firmware | D6 12 01 02 |
+| Starting mode | DE 02 01 02 |
+| Starting bank | D8 01 01 02 |
+| Verify GIF mode after select | DE 06 01 02 |
+| Begin, header, page, finish | writes only |
+| Verify bank | D8 02 02 01 |
+| Verify playback mode | DE 06 01 01 |
+| Verify restore | DE 02 01 01 |
+
+At the protocol level the sequence behaved as the emulation predicted. All four transfer frames were accepted. Finalization moved the GIF selector from 01 to 02, mode 06 stayed active, and the single restore returned the panel to built-in screen 2. The trailing bytes of the D8 and DE replies changed during the trial (D8 `01 02` to `02 01`, DE byte 3 `02` to `01`). They are recorded here but have not been decoded.
+
+**The owner did not confirm the two-colour animation and answered "No or unsure".** The dialog closed 25 seconds after the playback readback. A protocol-level success therefore does not show that the uploaded payload plays. Possible causes include the payload format, the page or erase layout, playback timing, and the 250 ms colour changes being missed. This trial cannot tell them apart. The alternate bank now holds the trial payload and the implicit save may have changed stored settings. No retry, second upload or bank switch was sent. The next GIF test should produce longer and visually distinct content and use a longer observation window. It also requires separate approval, because the next finish targets the other bank.
+
 ## OpenRGB coordination on Windows
 
 OpenRGB revision 86938c5 registers the MASTER ICE GPU's RGB detector at address 0x75 on its Blackwell path and has a legacy registration at 0x71. Both use the same exact PCI identity. The Windows NVIDIA I²C path sets port 1, which is also the port used for the legacy LCD at 0x61. The upstream NVAPI implementation calls the driver directly. The named global SMBus mutex in OpenRGB is in the PawnIO implementation. The inspected NVAPI implementation and SDK packet definitions expose no cooperating lock for the LCD's multi-frame transactions. [Blackwell detector](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/Controllers/GigabyteRGBFusion2BlackwellGPUController/GigabyteRGBFusion2BlackwellGPUControllerDetect.cpp) · [NVAPI implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_nvapi.cpp) · [PawnIO implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_pawnio.cpp) · [SDK packet definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/NetworkProtocol.h)

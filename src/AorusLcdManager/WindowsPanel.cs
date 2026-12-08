@@ -63,11 +63,40 @@ internal sealed class WindowsPanel : IPanelTransport
 
     private static void EnsureBusAvailable()
     {
-        if (HasProcess("OpenRGB") || IsOpenRgbServiceActive())
-            throw new InvalidOperationException("Close the OpenRGB desktop app and stop its Windows service before accessing the panel.");
+        string conflict = FindBusConflict();
+        if (conflict != null)
+            throw new InvalidOperationException(conflict);
+    }
+
+    internal static string FindBusConflict()
+    {
+        var (desktop, background) = FindOpenRgbProcesses();
+        bool service = IsOpenRgbServiceActive() || background;
+        if (desktop && service)
+            return "Close the OpenRGB desktop app and stop its Windows service before accessing the panel.";
+        if (service)
+            return "Stop the OpenRGB Windows service before accessing the panel.";
+        if (desktop)
+            return "Close the OpenRGB desktop app before accessing the panel.";
         if (HasProcess("GCC") || HasProcess("AorusLcd") || HasProcess("AorusLcdService") ||
             HasProcess("RGBFusion") || HasProcess("rgbctrl"))
-            throw new InvalidOperationException("Close other GPU lighting and LCD tools before accessing the panel.");
+            return "Close other GPU lighting and LCD tools before accessing the panel.";
+        return null;
+    }
+
+    private static (bool Desktop, bool Background) FindOpenRgbProcesses()
+    {
+        Process[] processes = Process.GetProcessesByName("OpenRGB");
+        try
+        {
+            var sessions = processes.Select(process => process.SessionId).ToArray();
+            return (sessions.Any(session => session != 0), sessions.Contains(0));
+        }
+        finally
+        {
+            foreach (Process process in processes)
+                process.Dispose();
+        }
     }
 
     private static bool HasProcess(string name)

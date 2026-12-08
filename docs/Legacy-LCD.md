@@ -235,3 +235,11 @@ The [trial workflow](../diagnostics/GifTrialSequence.psm1) takes an injected exc
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrialSequence.ps1
 ```
+
+## OpenRGB coordination on Windows
+
+OpenRGB revision 86938c5 registers the MASTER ICE GPU's RGB detector at address 0x75 on its Blackwell path and has a legacy registration at 0x71. Both use the same exact PCI identity. The Windows NVIDIA I²C path sets port 1, which is also the port used for the legacy LCD at 0x61. The upstream NVAPI implementation calls the driver directly. The named global SMBus mutex in OpenRGB is in the PawnIO implementation. The inspected NVAPI implementation and SDK packet definitions expose no cooperating lock for the LCD's multi-frame transactions. [Blackwell detector](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/Controllers/GigabyteRGBFusion2BlackwellGPUController/GigabyteRGBFusion2BlackwellGPUControllerDetect.cpp) · [NVAPI implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_nvapi.cpp) · [PawnIO implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_pawnio.cpp) · [SDK packet definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/NetworkProtocol.h)
+
+The installed desktop and service configuration files both enable the exact MASTER ICE detector. A local log records the matching NVIDIA GPU bus and the RGB controller's registration. The per-device setting can exclude the named detector, but doing so also gives up OpenRGB control of GPU lighting. The application leaves those settings intact. Simultaneous GPU RGB and LCD I²C traffic remains untested. [Detector settings lookup](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/DetectionManager.cpp)
+
+The Screen tab now shows a separate **Check bus access** action. It checks Windows service status and processes only. In the desktop smoke test the check found no competing client with OpenRGB stopped and the LCD status remained Awaiting panel read. The write path still checks before each actual exchange.

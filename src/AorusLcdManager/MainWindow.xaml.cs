@@ -39,6 +39,18 @@ public partial class MainWindow : Window
 
     private async void ReadClick(object sender, RoutedEventArgs e) => await AccessPanel(null);
 
+    private void CheckBusClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            StatusText.Text = WindowsPanel.FindBusConflict() ?? "No competing LCD or lighting client detected.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception)
+        {
+            StatusText.Text = $"Bus access could not be checked. {error.Message}";
+        }
+    }
+
     private async void ApplyClick(object sender, RoutedEventArgs e)
     {
         if (OriginalChoice.IsChecked == true)

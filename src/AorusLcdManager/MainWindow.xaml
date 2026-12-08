@@ -53,6 +53,7 @@
                         <Button x:Name="ApplyButton" Content="Apply screen" IsEnabled="False" Click="ApplyClick"
                                 Background="#89DFC7" Foreground="#111A1C" FontWeight="SemiBold" />
                         <Button Content="Read panel" Click="ReadClick" Margin="10,0,0,0" />
+                        <Button Content="Check bus access" Click="CheckBusClick" Margin="10,0,0,0" />
                     </StackPanel>
                 </StackPanel>
                 <TextBlock x:Name="StatusText" Text="Pause OpenRGB before reading or changing the LCD."

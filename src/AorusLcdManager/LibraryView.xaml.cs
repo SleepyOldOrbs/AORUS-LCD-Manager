@@ -82,6 +82,17 @@ public partial class LibraryView : UserControl
         RefreshButton.IsEnabled = false;
         FolderScan scan;
         try { scan = await Task.Run(() => LibraryCatalog.ScanFolder(folder)); }
+        catch (Exception error)
+        {
+            // Safety net: the callers are async void and the Library stays usable during an upload, so an
+            // unexpected failure here must never escape and end the process.
+            if (generation == scanGeneration)
+            {
+                ShowPrompt(missingFolder: folder);
+                ShowStatus($"Could not read the folder. {error.Message}");
+            }
+            return;
+        }
         finally
         {
             if (generation == scanGeneration) RefreshButton.IsEnabled = true;
@@ -109,7 +120,7 @@ public partial class LibraryView : UserControl
         PromptRefresh.Visibility = missingFolder == null ? Visibility.Collapsed : Visibility.Visible;
         if (missingFolder == null)
         {
-            PromptGlyph.Text = "";
+            PromptGlyph.Text = "\uE8F4";
             PromptGlyph.Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xF1, 0xD9));
             PromptDisc.Fill = new SolidColorBrush(Color.FromRgb(0x1C, 0x35, 0x32));
             PromptTitle.Text = "Add a folder of your own GIFs";
@@ -118,7 +129,7 @@ public partial class LibraryView : UserControl
         }
         else
         {
-            PromptGlyph.Text = "";
+            PromptGlyph.Text = "\uE7BA";
             PromptGlyph.Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xC2, 0x7B));
             PromptDisc.Fill = new SolidColorBrush(Color.FromRgb(0x3A, 0x30, 0x22));
             PromptTitle.Text = "Folder not found";
@@ -131,7 +142,11 @@ public partial class LibraryView : UserControl
     {
         foreach (var tile in tiles)
         {
-            var thumbnail = await Task.Run(() => LibraryThumbnail.Build(tile.Item));
+            LibraryThumbnail thumbnail;
+            // Build already turns decode failures into null; anything else also shows the placeholder rather than
+            // escaping (see RescanAsync).
+            try { thumbnail = await Task.Run(() => LibraryThumbnail.Build(tile.Item)); }
+            catch (Exception) { thumbnail = null; }
             if (!current()) return;
             tile.SetThumbnail(thumbnail);
             UpdateAnimation();

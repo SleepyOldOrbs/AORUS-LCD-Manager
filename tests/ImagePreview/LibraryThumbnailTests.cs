@@ -10,10 +10,15 @@ internal static class LibraryThumbnailTests
         CheckStarters();
         CheckFrameTiming();
         CheckText();
+        CheckDecodeFailures();
 
         string root = Path.Combine(Path.GetTempPath(), "aorus-thumbs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        try { CheckFolderItems(root); }
+        try
+        {
+            CheckFolderItems(root);
+            CheckOversized(root);
+        }
         finally { Directory.Delete(root, true); }
     }
 
@@ -81,6 +86,90 @@ internal static class LibraryThumbnailTests
 
         ImagePreviewTests.Check(items["text.gif"].Error != null && LibraryThumbnail.Build(items["text.gif"]) == null,
             "undecodable file has no thumbnail");
+    }
+
+    // An 8000 × 6000 RGBA PNG of about 190 KB. Decoding it would take 183 MB; it must be rejected from its header.
+    private static void CheckOversized(string folder)
+    {
+        folder = Path.Combine(folder, "oversized");
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, "huge.png");
+        WriteBlankPng(path, 8000, 6000);
+        var item = LibraryCatalog.ScanFolder(folder).Items.Single(i => i.Name == "huge.png");
+        ImagePreviewTests.Check(item.Error != null && item.Error.Contains("32 megapixels"), "oversized image is greyed: " + item.Error);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        long before = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64;
+        var thumbnail = LibraryThumbnail.Build(item);
+        long grown = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64 - before;
+        ImagePreviewTests.Check(thumbnail == null, "oversized image has no thumbnail");
+        ImagePreviewTests.Check(grown < 64L * 1024 * 1024, $"oversized image is not decoded for its thumbnail (+{grown / 1048576} MB)");
+    }
+
+    // Decode failures the catalogue must report as a reason rather than throw, including ones WIC raises as
+    // OverflowException or InvalidOperationException, which can't be produced reliably from file bytes.
+    private static void CheckDecodeFailures()
+    {
+        ImagePreviewTests.Check(LibraryCatalog.Problem(() => throw new OverflowException("image data generated an overflow")) ==
+            "image data generated an overflow", "overflow while decoding is a reason");
+        ImagePreviewTests.Check(LibraryCatalog.Problem(() => throw new InvalidOperationException("bad state")) == "bad state",
+            "invalid operation while decoding is a reason");
+        ImagePreviewTests.Check(LibraryCatalog.Problem(() => new ThrowingStream(new OverflowException("length overflow"))) ==
+            "length overflow", "overflow from the stream is a reason");
+        ImagePreviewTests.Check(LibraryThumbnail.Build(new LibraryItem("x.gif", LibrarySource.Folder,
+            Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "gone.gif"), null)) == null, "vanished file has no thumbnail");
+    }
+
+    private sealed class ThrowingStream(Exception error) : MemoryStream
+    {
+        public override long Length => throw error;
+    }
+
+    private static void WriteBlankPng(string path, int width, int height)
+    {
+        using var file = File.Create(path);
+        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var header = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 8; // bit depth
+        header[9] = 6; // RGBA
+        Chunk(file, "IHDR", header);
+        using (var compressed = new MemoryStream())
+        {
+            using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, true))
+            {
+                var row = new byte[1 + width * 4];
+                for (int y = 0; y < height; y++)
+                    zlib.Write(row);
+            }
+            Chunk(file, "IDAT", compressed.ToArray());
+        }
+        Chunk(file, "IEND", []);
+    }
+
+    private static void Chunk(Stream file, string type, byte[] data)
+    {
+        var buffer = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(buffer, data.Length);
+        file.Write(buffer);
+        byte[] typed = [.. System.Text.Encoding.ASCII.GetBytes(type), .. data];
+        file.Write(typed);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buffer, Crc32(typed));
+        file.Write(buffer);
+    }
+
+    private static uint Crc32(byte[] bytes)
+    {
+        uint crc = 0xFFFFFFFF;
+        foreach (byte b in bytes)
+        {
+            crc ^= b;
+            for (int k = 0; k < 8; k++)
+                crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+        }
+        return ~crc;
     }
 
     // Frame 0 red, then blue, so the first frame is recognisable.

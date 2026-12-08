@@ -100,7 +100,7 @@ public partial class ImagePreview : UserControl
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or NotSupportedException or ArgumentException
-            or System.Runtime.InteropServices.COMException)
+            or InvalidOperationException or OverflowException or System.Runtime.InteropServices.COMException)
         {
             ImageStatus.Text = $"Could not open the image. {error.Message}";
         }

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -67,9 +66,7 @@ internal sealed class LibraryThumbnail
                 frames.Select(f => Shrink(ImageRaster.Render(f.Image, 1, .5, .5))).ToArray(),
                 frames.Select(f => f.DelayMs).ToArray(), false);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-            or FormatException or NotSupportedException or ArgumentException or InvalidOperationException
-            or COMException or OverflowException)
+        catch (Exception error) when (LibraryCatalog.IsDecodeFailure(error))
         {
             return null;
         }
@@ -80,12 +77,14 @@ internal sealed class LibraryThumbnail
         using Stream stream = LibraryCatalog.Open(item);
         if (stream.Length > 64 * 1024 * 1024)
             return null;
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        // OnDemand reads only the header here, so oversized images are rejected before any pixels are decoded.
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
         if (decoder.Frames.Count == 0)
             return null;
         BitmapFrame first = decoder.Frames[0];
         if ((long)first.PixelWidth * first.PixelHeight > 32_000_000)
             return null;
+        // Render while the stream is still open; this decodes the bounded first frame once.
         return new LibraryThumbnail([Shrink(ImageRaster.Render(first, 1, .5, .5))], [0], true);
     }
 

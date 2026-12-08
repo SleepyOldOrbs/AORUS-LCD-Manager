@@ -45,22 +45,34 @@ internal static class LibraryCatalog
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
             string name = Path.GetFileName(file);
-            string problem = null;
-            try
-            {
-                using Stream stream = File.OpenRead(file);
-                PreviewMedia.Load(stream);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-                or FormatException or NotSupportedException or ArgumentException or COMException)
-            {
-                problem = error.Message;
-            }
-            items.Add(new LibraryItem(name, LibrarySource.Folder, file, problem));
+            items.Add(new LibraryItem(name, LibrarySource.Folder, file, Problem(() => File.OpenRead(file))));
         }
 
         return new FolderScan(folder, true, items);
     }
+
+    /// <summary>Why the media can't be previewed, or null when it loads. Decode failures never escape.</summary>
+    internal static string Problem(Func<Stream> open)
+    {
+        try
+        {
+            using Stream stream = open();
+            PreviewMedia.Load(stream);
+            return null;
+        }
+        catch (Exception error) when (IsDecodeFailure(error))
+        {
+            return error.Message;
+        }
+    }
+
+    /// <summary>
+    /// Exceptions that mean a file can't be read or decoded. WIC raises OverflowException ("image data generated an
+    /// overflow") and InvalidOperationException on some corrupt files.
+    /// </summary>
+    internal static bool IsDecodeFailure(Exception error) => error is IOException or UnauthorizedAccessException
+        or InvalidDataException or FormatException or NotSupportedException or ArgumentException
+        or InvalidOperationException or OverflowException or COMException;
 
     internal static Stream Open(LibraryItem item) => item.Source == LibrarySource.Starter
         ? typeof(LibraryCatalog).Assembly.GetManifestResourceStream(item.Location)

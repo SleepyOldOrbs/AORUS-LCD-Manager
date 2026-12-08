@@ -402,7 +402,7 @@ Both banks now hold the three-frame payload and the selector is 01. The finish b
 - **A one-frame user image needs two entries.** A still image would otherwise be frame 0 only and never be shown.
 - **Frame 0's stale boot offset only matters where frame 0 is drawn.** Keeping every upload's frame count fixed, or uploading each animation to both banks as in this trial, still avoids it in the rotation path.
 - **Uploads need no AA.** The F1 header saves the configuration, with the selector as it was at header time.
-- **The delay byte gives a visibly fast alternation at 250.** The unit is still unmeasured.
+- **The delay byte is in milliseconds.** A later app upload showed 2 × 250 held for about 0.5 s; see below.
 
 ### Desktop app upload
 
@@ -427,6 +427,8 @@ The offline suite checks the following:
 - A wrong bank or mode readback ends the upload.
 
 **First app upload, 8 December 2026.** The owner asked for a test run, and the app was driven through its own UI. The OpenRGB service was stopped, no competing client was running, and there had been no sleep since the post-sleep check. **Read panel** reported F1.2 and the original loop. The test GIF `artifacts/test-media/numbers-1-4.gif` was loaded: four 320 × 170 frames, red "1", yellow "2", cyan "3" and magenta "4", at 500 ms each. The confirmation reported 8 frames at 250 ms, because each source frame is stored twice, and 16,904 bytes in 67 pages. After confirmation the app reported **"Uploaded 67 pages · playing from GIF bank 1"**. The selector had been 02 since the sleep, so the inactive bank 1 received the upload and the bank switch to 01 was confirmed by readback. The Screen tab then showed "Uploaded animation", confirmed by readback. The table holds nine entries, the placeholder plus eight. Entries 1–8 use their own table offsets, so the boot-time frame-0 offset from bank 1's previous three-frame table does not affect them.
+
+The owner then observed **1 → 2 → 3 → 4 cycling, each number for about 0.5 seconds**. That completes the end-to-end check: crop, encode, placeholder frame, transfer, bank switch and playback. Each number is two table entries at delay byte 250, so **the F1.2 delay unit is approximately one millisecond**. This comes from one visual estimate. The app's millisecond timing and the source GIF's 500 ms holds were preserved.
 
 **Open risks.** The decoder's hardware-ID gate is unverified. The delay unit is unmeasured. A misplaced frame 0 before the reboot may display flashing or white content.
 

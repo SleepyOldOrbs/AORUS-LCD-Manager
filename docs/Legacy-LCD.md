@@ -236,6 +236,12 @@ The [trial workflow](../diagnostics/GifTrialSequence.psm1) takes an injected exc
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrialSequence.ps1
 ```
 
+The [trial runner](../diagnostics/Invoke-GifTrial.ps1) compiles the transport and exercises its frame checks without contacting the driver by default. The diagnostic-only transport limits exchanges to the exact four trial frames, the three required queries and the mode selections used by the sequence. A separately authorized run requires the `-RunApproved` switch, an interactive STA PowerShell session and a clear bus. During a live trial the runner holds the app's LCD mutex, checks for competing tools before each exchange and records the driver results. Once the upload and its readbacks succeed, the owner has up to 25 seconds to confirm playback before the runner attempts to restore the starting screen.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-GifTrialTransport.ps1
+```
+
 ## OpenRGB coordination on Windows
 
 OpenRGB revision 86938c5 registers the MASTER ICE GPU's RGB detector at address 0x75 on its Blackwell path and has a legacy registration at 0x71. Both use the same exact PCI identity. The Windows NVIDIA I²C path sets port 1, which is also the port used for the legacy LCD at 0x61. The upstream NVAPI implementation calls the driver directly. The named global SMBus mutex in OpenRGB is in the PawnIO implementation. The inspected NVAPI implementation and SDK packet definitions expose no cooperating lock for the LCD's multi-frame transactions. [Blackwell detector](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/Controllers/GigabyteRGBFusion2BlackwellGPUController/GigabyteRGBFusion2BlackwellGPUControllerDetect.cpp) · [NVAPI implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_nvapi.cpp) · [PawnIO implementation](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/i2c_smbus/Windows/i2c_smbus_pawnio.cpp) · [SDK packet definitions](https://github.com/CalcProgrammer1/OpenRGB/blob/86938c51c4fded54c4dcb713f0a607dde1411364/NetworkProtocol.h)

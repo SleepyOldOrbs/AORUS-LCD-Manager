@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace AorusLcd.Diagnostics
 {
     // NVAPI access for the verified legacy RTX 5080 MASTER ICE endpoint.
-    public static class ModeQuery
+    public static partial class ModeQuery
     {
         internal const uint TargetDevice = 0x2C0210DE;
         internal const uint TargetSubsystem = 0x418C1458;

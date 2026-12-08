@@ -37,6 +37,7 @@ $cases = @(
     @{ WriteStatus=0; ReadStatus=0; Reply=@(0xDE,0,1,2); Expected='UnknownMode' }
     @{ WriteStatus=0; ReadStatus=0; Reply=@(0xDE,8,1,2); Expected='UnknownMode' }
     @{ WriteStatus=0; ReadStatus=0; Reply=@(0xDE,9,1,2); Expected='UnknownMode' }
+    @{ WriteStatus=0; ReadStatus=0; Reply=@(0xDE,0x0B,1,0); Expected='UnknownMode' }
     @{ WriteStatus=0; ReadStatus=0; Reply=@(0xDE,4,0,2); Expected='UnknownPower' }
     @{ WriteStatus=0; ReadStatus=0; Reply=@(0xDE,4,255,2); Expected='UnknownPower' }
 )

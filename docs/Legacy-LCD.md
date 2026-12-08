@@ -4,6 +4,8 @@
 
 Windows and NVAPI identified one matching GPU, PCI 10DE:2C02 with subsystem 1458:418C. The approved firmware exchange returned `D6 12 01 02` at 7-bit address 0x61 on NVIDIA port 1 at 400 kHz. Both driver calls succeeded. This establishes the legacy protocol and the panel's reported F1.2. The physical controller part number and current display mode are still unknown. The inventory utility performs passive Windows discovery on every run, so its firmware field remains empty even on a board that matches this report. [Local measurement](../RESEARCH.md)
 
+On 8 December 2026 this card returned `DE 0B 01 00` to the single approved mode query. The power byte indicates on. The observed screen code 0B has no verified mapping in the table below. Keep the raw reply for comparison with the visible screen. Restoration from this state remains unverified.
+
 ## Independent check against Gigabyte's F1.2 package
 
 Windows validated the Authenticode signature from GIGA-BYTE TECHNOLOGY CO., LTD. on the 9,156,056-byte download. Its SHA-256 was `7B08371C48FB7B5FDFD3ED17677720E0C5EF3561E1FF4D7002B276E70F5D0F41`. Two 56,404-byte application images at file offsets 19,932 and 76,341 had identical SHA-256 `8F8F295036A025421CF85BB590FC86620088DECAFB647F3488F7537153F4DAD2`. The package and image hashes match the published extraction manifest. Analysis used the signed download as data. The project contains no vendor executable or firmware image. [Vendor download listing](https://www.aorus.com/us/graphics-cards/gv-n5080aorusm-ice-16gd/support/firmware) · [Extraction manifest](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/gif-firmware-analysis/manifests/ap_firmware_delivery_verifier_output.json)

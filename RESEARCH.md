@@ -62,3 +62,5 @@ The [F1.2 investigation](docs/Legacy-LCD.md) records the verified signed package
 ## Mode-query preflight, 8 December 2026
 
 The user approved one legacy DE mode query and a temporary OpenRGB pause. Windows inventory matched the target GPU and the offline mode tests passed. The project session lacks service stop/start rights. A Windows administrator consent prompt for a service-only helper closed with cancellation before the helper started. The OpenRGB service and desktop client stayed running. No LCD write or read was attempted; the query approval is unused.
+
+The approved DE query ran once after Windows administrator consent. The service and desktop OpenRGB client stopped, NVAPI matched exactly one target GPU, and both the write and read returned status 0. Raw reply: DE 0B 01 00. The mode decoder returned UnknownMode. Byte 2 is the documented on value. The screen corresponding to 0B and a safe way to restore it are unverified. No screen selection, retry or fallback was sent. The service was verified running and the desktop client was relaunched with its original minimized startup argument.

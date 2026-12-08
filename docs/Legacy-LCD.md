@@ -143,3 +143,15 @@ The reported mode is separate from the phase byte at 0x2000005C, the advance fla
 ### Candidate first screen change
 
 Obtain approval for a single mode-only round trip on the verified F1.2 board with OpenRGB paused. Use the established address 0x61, NVAPI port 1 and 400 kHz throughout. First read DE once and require mode 0B with the panel on. Select built-in mode 02 using E5, then read DE and have the owner confirm that the display changed. Attempt restoration using E5 with mode 0B, read DE once and watch for all three scenes to return. If the selection was attempted and its result is ambiguous, attempt the one approved restoration while the same GPU and bus remain available. Record driver statuses and visual results. Exclude save, flash, content upload, power, carousel and overlay commands from the round trip.
+
+### Physical mode-only round trip, 8 December 2026
+
+The owner approved the test and paused OpenRGB through the Windows service helper. Each transfer used the established PCI match, GPU port 1, address 0x61 and 400 kHz.
+
+| Action | UTC | Result |
+| --- | --- | --- |
+| Read baseline | 08:41:52.346773 | DE 0B 01 00 |
+| Select mode 02, then read | 08:41:52.394775 / 08:41:52.410773 | DE 02 01 00 |
+| Select mode 0B, then read | 08:42:03.087160 / 08:42:03.118163 | DE 0B 01 00 |
+
+All five writes and three reads returned NVAPI status 0. The owner confirmed a visible screen change after selecting mode 02. Readback confirmed the panel remained on and returned to numeric mode 0B. The full animation after restoration still required visual confirmation at the time of this log entry. The test used only DE queries and E5 selections. The OpenRGB service and its original minimized desktop client were restored and verified.

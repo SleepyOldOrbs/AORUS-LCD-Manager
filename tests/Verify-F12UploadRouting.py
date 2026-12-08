@@ -73,6 +73,36 @@ def check_upload_selector_query(image, selector):
     assert cpu.mem_read(0x2000004F, 1)[0] == 0
 
 
+def check_gif_finalize(image, mode, selector, expected_selector):
+    cpu = make_emulator(image)
+    cpu.mem_write(0x2000001F, bytes([mode]))
+    cpu.mem_write(0x20000029, bytes([selector]))
+    cpu.mem_write(0x2000031C, bytes([1]))  # GIF upload
+    for register, value in (
+        (registers.UC_ARM_REG_R0, 0xF2),
+        (registers.UC_ARM_REG_R4, 4),
+        (registers.UC_ARM_REG_R5, 1),
+        (registers.UC_ARM_REG_R6, 0),
+        (registers.UC_ARM_REG_R7, 0x20002508),
+        (registers.UC_ARM_REG_SB, 0x2000031C),
+        (registers.UC_ARM_REG_FP, 0x20000056),
+    ):
+        cpu.reg_write(register, value)
+    cpu.mem_write(0x20002508, bytes.fromhex("F2 CB 55 AC 38 01"))
+    cpu.emu_start(0x88F1, 0x8982, count=1_000)
+    assert cpu.reg_read(registers.UC_ARM_REG_PC) == 0x8982
+    assert cpu.mem_read(0x2000031E, 1)[0] == mode
+
+    # Model an intervening display state before F2 restores the mode it captured.
+    cpu.mem_write(0x2000001F, bytes([5]))
+    cpu.mem_write(0x2000250D, bytes([2]))
+    cpu.reg_write(registers.UC_ARM_REG_R0, 0xF2)
+    cpu.emu_start(0x88F1, 0x8982, count=1_000)
+    assert cpu.reg_read(registers.UC_ARM_REG_PC) == 0x8982
+    assert cpu.mem_read(0x2000001F, 1)[0] == mode
+    assert cpu.mem_read(0x20000029, 1)[0] == expected_selector
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path, help="Official Gv_lcd_fw_update_N50_ICE_F1.2.exe")
@@ -93,8 +123,11 @@ def main():
         assert check_upload_header(image, *inputs) == expected
     for selector in (0, 1, 2):
         check_upload_selector_query(image, selector)
+    check_gif_finalize(image, 6, 1, 2)
+    check_gif_finalize(image, 6, 2, 1)
+    check_gif_finalize(image, 2, 1, 1)
 
-    print("Verified five F1 headers and three D8 selector replies in emulation.")
+    print("Verified F1 routing and save flag, D8 replies, and F2 GIF selector changes in emulation.")
 
 
 if __name__ == "__main__":

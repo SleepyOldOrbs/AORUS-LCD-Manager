@@ -180,7 +180,7 @@ The app exports media data to a local file. The manifest's page count includes f
 
 ## Where a GIF upload lands on F1.2
 
-Host references use F1 destination 0 for GIFs. The signed F1.2 firmware initially uses that value as the physical upload base. At 0x7BC6 it checks the firmware field at 0x20000029, latched when the dispatcher starts. If that field is 01 and the destination was zero, it changes the base to 0x01000000. Otherwise the base stays zero. The built-in screen 2 renderer at 0x90F4 uses flash base zero. This makes a zero-base GIF upload unsafe for the built-in artwork. The alternate base is separate from the documented text and logo windows, though the full set of character artwork reads and the current contents of the alternate slot remain unverified. [Host GIF target](https://github.com/Maheidem/gigabyte-gpu-lcd/blob/787a1ba21481882a98955389fd314a8864856771/src/gigabyte_lcd/protocol.py)
+Host references use F1 destination 0 for GIFs. The signed F1.2 firmware initially uses that value as the upload base. At 0x7BC6 it checks the firmware field at 0x20000029, latched when the dispatcher starts. If that field is 01 and the destination was zero, it changes the base to 0x01000000. Otherwise the base stays zero. This base is relative to a flash chip selection. The built-in screen 2 renderer at 0x90F4 also uses address zero, but selects the storage path for type 1. The F1 GIF branch uses type 2, and the program and read helpers select different chip lines for the two types. A shared numeric base therefore does not prove an overlap. The current GIF slot contents and the physical flash topology remain unverified. [Host GIF target](https://github.com/Maheidem/gigabyte-gpu-lcd/blob/787a1ba21481882a98955389fd314a8864856771/src/gigabyte_lcd/protocol.py) · [SPI selection analysis](https://github.com/EKYavsil/aorus-lcd-panel-reverse-engineering/blob/ae5fcd7280fdb4c9b814317990d0ad10f50d9d9b/docs/analysis/ap-spi-4byte-address-and-status.md)
 
 F1 also sets the pending-save byte at 0x2000004F before the first data frame. The main loop reaches the configuration serializer from its check at 0xC694. Thus omitting the explicit AA save command does not make the upload transient. Emulating the F1 branch confirmed the following results. Erase counts describe the firmware's calculation before the physical erase routine runs.
 
@@ -202,3 +202,9 @@ Reproduce the parser checks with the signed package as data, outside the app:
 ```powershell
 uv run --isolated --no-project --with unicorn==2.1.4 tests/Verify-F12UploadRouting.py C:\path\to\Gv_lcd_fw_update_N50_ICE_F1.2.exe
 ```
+
+### Physical D8 readback and GIF finalization
+
+On 8 December 2026 at 09:20:33.815 UTC, the one approved query returned `D8 01 01 02` on the target. Both NVAPI statuses were zero. Byte 1 confirms that the next matching GIF header would use 0x01000000 on the GIF flash path, provided the field remains 01 at header time. OpenRGB was already stopped. The diagnostic held the app's panel-operation mutex and sent only the D8 exchange.
+
+F2 begin captures the active mode. F2 finish restores that mode and, if it was GIF mode 06, replaces the selector with 3 minus its previous value. Emulation confirmed 01→02 and 02→01 after a finish in GIF mode. A finish from built-in mode 02 preserved selector 01. This explains why one upstream selects GIF mode before sending data. It also means a second upload can target a different bank, even if the first one succeeded. Both bank contents and the settings affected by the implicit save still require an explicitly authorized first upload test. [AorusLcd upload ordering](https://github.com/CodeTorchAI/AorusLcd/blob/3818b1223ecee47669b699f0146c5704976e6479/src/AorusLcd.Core/PanelController.cs)
